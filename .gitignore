@@ -1,0 +1,8 @@
+.env
+*.log
+latest_report.html
+latest_meta.json
+preview_email.html
+__pycache__/
+instalar_8am.sh
+desinstalar_8am.sh
