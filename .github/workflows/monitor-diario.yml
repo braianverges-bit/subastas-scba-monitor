@@ -4,7 +4,12 @@ on:
   schedule:
     # 11:00 UTC = 08:00 AM hora Argentina (GitHub puede demorar unos minutos)
     - cron: "0 11 * * *"
-  workflow_dispatch: {}   # permite correrlo a mano desde la pestaña Actions
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Prueba: enviar solo a braian.verges@gmail.com y no guardar cambios"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -28,12 +33,18 @@ jobs:
         env:
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
           BREVO_SENDER_EMAIL: ${{ secrets.BREVO_SENDER_EMAIL }}
-          RECIPIENT_EMAIL: ${{ secrets.RECIPIENT_EMAIL }}
+          RECIPIENT_EMAIL: ${{ inputs.prueba && 'braian.verges@gmail.com' || secrets.RECIPIENT_EMAIL }}
           SEND_EMPTY_REPORT: "true"
-        run: python monitor_subastas.py
+          ES_PRUEBA: ${{ inputs.prueba && 'true' || 'false' }}
+        run: |
+          if [ "$ES_PRUEBA" = "true" ]; then
+            python monitor_subastas.py --test-banner
+          else
+            python monitor_subastas.py
+          fi
 
       - name: Guardar registro de subastas ya avisadas
-        if: always()
+        if: ${{ !inputs.prueba }}
         run: |
           git config user.name "monitor-subastas-bot"
           git config user.email "monitor-subastas-bot@users.noreply.github.com"
