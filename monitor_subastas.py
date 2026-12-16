@@ -126,13 +126,19 @@ def evaluate_zone_priority(item: Dict[str, Any]) -> Tuple[int, str, str]:
         jud.get("edicto_resumen", ""),
     ]
     haystack = normalize_for_match(" ".join(searchable_parts))
+    # Evitar falsos positivos por nombres de calles/avenidas (ej. "calle Bolívar 2470" en Mar del Plata)
+    haystack_clean = re.sub(
+        r"\b(?:calle|av\.?|avenida|bv\.?|boulevard|diag\.?|diagonal|pje\.?|pasaje|esq\.?)\s+(?:de\s+)?(?:bolivar|chacabuco|chivilcoy|las flores|mercedes|azul|junin|salto|rojas|navarro|lobos|olavarria|rauch|alberti|bragado|suipacha|saladillo|pehuajo|lujan)\b",
+        " ",
+        haystack,
+    )
 
     for zone in PRIORITY_ZONES_DIRECT:
-        if re.search(rf"\b{re.escape(zone)}\b", haystack):
+        if re.search(rf"\b{re.escape(zone)}\b", haystack_clean):
             return (1, "ZONA PRIORITARIA", zone.title())
 
     for zone in PRIORITY_ZONES_NEARBY:
-        if re.search(rf"\b{re.escape(zone)}\b", haystack):
+        if re.search(rf"\b{re.escape(zone)}\b", haystack_clean):
             return (2, "ZONA CERCANA", zone.title())
 
     return (3, "", "")
@@ -915,6 +921,17 @@ def send_brevo(
         raise RuntimeError(f"Brevo devolvió error {exc.code}: {body}") from exc
 
 
+def _update_dashboard_safely() -> None:
+    """Actualiza data/subastas_data.json y data/subastas_data.js para el dashboard web."""
+    try:
+        from build_dashboard_data import generate_dashboard_data
+
+        logger.info("Actualizando dataset del Monitor Web (data/subastas_data.json y .js)...")
+        generate_dashboard_data(enrich_active=True)
+    except Exception as exc:
+        logger.warning("No se pudo actualizar el dataset del dashboard web: %s", exc)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Monitor diario de Subastas Judiciales SCBA (subastas.scba.gov.ar)"
@@ -955,6 +972,11 @@ def main() -> int:
         "--no-email",
         action="store_true",
         help="Ejecuta el scraper y genera el reporte sin conectarse a Gmail.",
+    )
+    parser.add_argument(
+        "--skip-dashboard",
+        action="store_true",
+        help="Omite la actualización de data/subastas_data.json y data/subastas_data.js.",
     )
     args = parser.parse_args()
 
@@ -1107,6 +1129,8 @@ def main() -> int:
 
         if not detailed_auctions and not send_empty:
             logger.info("Sin artículos nuevos hoy y SEND_EMPTY_REPORT=false. No se envía correo.")
+            if not args.skip_dashboard:
+                _update_dashboard_safely()
             return 0
 
         if args.no_email:
@@ -1122,6 +1146,8 @@ def main() -> int:
             if unseen_cards:
                 db.mark_seen(unseen_cards, notified=True)
                 logger.info("Se registraron %d subastas en la base de datos local.", len(unseen_cards))
+            if not args.skip_dashboard:
+                _update_dashboard_safely()
             return 0
 
         if not gmail_user or not gmail_pass or "tu_correo" in gmail_user:
@@ -1140,6 +1166,9 @@ def main() -> int:
         if unseen_cards:
             db.mark_seen(unseen_cards, notified=True)
             logger.info("Se registraron %d subastas en la base de datos local.", len(unseen_cards))
+
+        if not args.skip_dashboard:
+            _update_dashboard_safely()
 
         return 0
     finally:

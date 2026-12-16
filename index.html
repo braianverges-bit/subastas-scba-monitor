@@ -1,0 +1,2000 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor de Subastas — SCBA</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-subtle: #64748b;
+      --primary: #1e3a8a;
+      --primary-light: #2563eb;
+      --primary-bg: #eff6ff;
+      --accent: #f59e0b;
+      --accent-bg: #fffbeb;
+      --green: #15803d;
+      --green-bg: #f0fdf4;
+      --green-border: #bbf7d0;
+      --red: #b91c1c;
+      --red-bg: #fef2f2;
+      --red-border: #fecaca;
+      --sky: #0369a1;
+      --sky-bg: #f0f9ff;
+      --sky-border: #bae6fd;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    a { color: var(--primary-light); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Top Header */
+    .topbar {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      padding: 20px 24px;
+      border-bottom: 3px solid #f59e0b;
+    }
+    .topbar-inner {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 13.5px;
+      color: #cbd5e1;
+    }
+    .topbar-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .meta-pill {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      color: #f8fafc;
+      font-weight: 600;
+    }
+    .btn-portal {
+      background: #f59e0b;
+      color: #0f172a;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .btn-portal:hover { background: #fbbf24; text-decoration: none; }
+
+    /* Container */
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 20px 20px 56px;
+    }
+
+    /* Sticky Global Filters */
+    .filters-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+    }
+    .filters-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .filter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .filter-group label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-subtle);
+    }
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pill-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover { border-color: var(--primary-light); color: var(--primary); }
+    .pill-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+    .pill-btn.prio-active {
+      background: #d97706;
+      border-color: #b45309;
+      color: #ffffff;
+    }
+    select, input[type="text"] {
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 13px;
+      color: var(--text);
+      background: #ffffff;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus {
+      border-color: var(--primary-light);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .search-box {
+      flex: 1;
+      min-width: 220px;
+    }
+    .search-box input { width: 100%; }
+
+    /* Breadcrumb & Section Tabs */
+    .breadcrumb-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .breadcrumb {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .crumb-chip {
+      background: var(--primary-bg);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .crumb-chip:hover { background: #dbeafe; }
+    .crumb-chip.current {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+    .btn-reset {
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text-muted);
+      padding: 5px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-reset:hover { background: #f1f5f9; color: var(--text); }
+
+    /* KPI & Bidding Advisor */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 17px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-card.advisor {
+      background: linear-gradient(135deg, #f0fdf4 0%, #eff6ff 100%);
+      border-color: #93c5fd;
+      grid-column: span 2;
+    }
+    @media (max-width: 780px) {
+      .kpi-card.advisor { grid-column: span 1; }
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-subtle);
+      margin-bottom: 4px;
+    }
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.15;
+    }
+    .kpi-sub {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 5px;
+    }
+    .advisor-range {
+      display: inline-block;
+      margin-top: 6px;
+      background: #ffffff;
+      border: 1px solid #bfdbfe;
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #1e3a8a;
+      font-weight: 600;
+    }
+
+    /* Section Header & Cards */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .panel-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-subtitle {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--text-subtle);
+    }
+
+    /* Hierarchical Drill-Down Tree */
+    .tree-level {
+      margin-top: 12px;
+    }
+    .tree-level-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-subtle);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .rubro-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+    }
+    .rubro-card {
+      border: 2px solid var(--border);
+      background: var(--surface-alt);
+      border-radius: 10px;
+      padding: 13px 15px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: left;
+    }
+    .rubro-card:hover {
+      border-color: var(--primary-light);
+      background: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: var(--shadow);
+    }
+    .rubro-card.active {
+      border-color: var(--primary);
+      background: var(--primary-bg);
+      box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.1);
+    }
+    .rubro-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .rubro-counts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .mini-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .mini-badge.live { background: #fee2e2; color: #991b1b; }
+    .mini-badge.pub { background: #dbeafe; color: #1e40af; }
+    .mini-badge.fin { background: #dcfce7; color: #166534; }
+    .rubro-med {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .subrubro-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+      gap: 10px;
+      padding: 12px;
+      background: #f8fafc;
+      border: 1px dashed var(--border-strong);
+      border-radius: 10px;
+    }
+    .subrubro-card {
+      border: 1.5px solid var(--border-strong);
+      background: #ffffff;
+      border-radius: 9px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .subrubro-card:hover { border-color: var(--primary-light); }
+    .subrubro-card.active {
+      border-color: var(--primary);
+      background: var(--primary-bg);
+    }
+
+    .attr-panel {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      padding: 12px 14px;
+      background: #ffffff;
+      border: 1px solid #bfdbfe;
+      border-radius: 10px;
+    }
+    .attr-pill {
+      border: 1px solid var(--border-strong);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .attr-pill:hover { border-color: var(--primary-light); }
+    .attr-pill.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    /* Section Navigation Tabs */
+    .sector-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+      position: sticky;
+      top: 8px;
+      z-index: 20;
+      background: rgba(241, 245, 249, 0.92);
+      backdrop-filter: blur(8px);
+      padding: 8px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+    }
+    .nav-tab {
+      border: 1px solid transparent;
+      background: #ffffff;
+      color: var(--text-muted);
+      padding: 8px 15px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .nav-tab:hover { color: var(--primary); border-color: #bfdbfe; }
+    .nav-tab.active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+    .nav-count {
+      background: rgba(0,0,0,0.08);
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11.5px;
+    }
+    .nav-tab.active .nav-count {
+      background: rgba(255,255,255,0.22);
+      color: #ffffff;
+    }
+
+    /* Auction Cards Grid (InProgress & Published) */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 16px;
+    }
+    .auction-card {
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .auction-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+    .auction-card.prio-1 { border: 2px solid #f59e0b; }
+    .auction-card.prio-2 { border: 2px solid #38bdf8; }
+
+    .card-media {
+      position: relative;
+      height: 175px;
+      background: #e2e8f0;
+      display: flex;
+      gap: 2px;
+    }
+    .card-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .card-media.two-imgs img { width: 50%; }
+    .card-media-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-subtle);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .card-badges-top {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .badge-code { background: rgba(15, 23, 42, 0.85); color: #ffffff; }
+    .badge-live { background: #dc2626; color: #ffffff; }
+    .badge-pub { background: #2563eb; color: #ffffff; }
+    .badge-prio1 { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+    .badge-prio2 { background: #e0f2fe; color: #075985; border: 1px solid #38bdf8; }
+
+    .card-body {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 10px;
+    }
+    .card-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-size: 11px;
+    }
+    .tag {
+      background: #f1f5f9;
+      color: #334155;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+      border: 1px solid #e2e8f0;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    /* Bid Progress Box inside InProgress card */
+    .bid-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .bid-numbers {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .bid-col-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      color: var(--text-subtle);
+      font-weight: 700;
+    }
+    .bid-base { font-size: 13.5px; font-weight: 700; color: var(--text-muted); }
+    .bid-current { font-size: 17px; font-weight: 800; color: #15803d; }
+    .bid-delta {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+    }
+    .progress-track {
+      position: relative;
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      margin: 8px 0 6px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+    .semaforo {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .semaforo.green { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+    .semaforo.yellow { background: var(--accent-bg); color: #92400e; border: 1px solid #fde68a; }
+    .semaforo.red { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+    .semaforo.neutral { background: #f1f5f9; color: var(--text-muted); border: 1px solid var(--border); }
+
+    .card-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: grid;
+      gap: 3px;
+    }
+    .card-footer {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .btn-link {
+      background: var(--primary-light);
+      color: #ffffff;
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .btn-link:hover { background: var(--primary); text-decoration: none; }
+    .btn-edicto {
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid var(--border-strong);
+      padding: 6px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .btn-edicto:hover { background: #e2e8f0; text-decoration: none; }
+
+    /* Finalized Charts & Table */
+    .chart-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .chart-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    .bar-chart-row {
+      display: grid;
+      grid-template-columns: 205px 1fr 175px;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 0;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 12.5px;
+    }
+    .bar-chart-row:last-child { border-bottom: none; }
+    @media (max-width: 720px) {
+      .bar-chart-row { grid-template-columns: 1fr; gap: 4px; }
+    }
+    .bar-track {
+      position: relative;
+      height: 18px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-p75 {
+      position: absolute;
+      top: 0; left: 0; height: 100%;
+      background: #bfdbfe;
+      border-radius: 999px;
+    }
+    .bar-med {
+      position: absolute;
+      top: 0; left: 0; height: 100%;
+      background: linear-gradient(90deg, #2563eb, #1e3a8a);
+      border-radius: 999px;
+    }
+    .bar-base-seg {
+      position: absolute;
+      top: 0; left: 0; height: 100%;
+      background: #64748b;
+      border-radius: 999px 0 0 999px;
+    }
+    .bar-sale-seg {
+      position: absolute;
+      top: 0; left: 0; height: 100%;
+      background: linear-gradient(90deg, #16a34a, #15803d);
+      border-radius: 999px;
+      opacity: 0.85;
+    }
+
+    .table-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      background: #ffffff;
+    }
+    th {
+      background: #f8fafc;
+      color: var(--text-subtle);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.35px;
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    tr:hover td { background: #f8fafc; }
+    .td-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 240px;
+      max-width: 340px;
+    }
+    .td-thumb {
+      width: 48px;
+      height: 48px;
+      border-radius: 7px;
+      object-fit: cover;
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+      background: #e2e8f0;
+    }
+    .evo-bar-wrap {
+      width: 120px;
+      height: 7px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      margin-top: 4px;
+      overflow: hidden;
+    }
+    .evo-bar-fill {
+      height: 100%;
+      background: #16a34a;
+      border-radius: 999px;
+    }
+    .pagination-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .empty-state {
+      text-align: center;
+      padding: 36px 20px;
+      color: var(--text-subtle);
+      font-size: 14px;
+      background: var(--surface-alt);
+      border: 1px dashed var(--border-strong);
+      border-radius: 10px;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>🏛️ Monitor de Subastas <span style="font-size:13px;font-weight:700;background:#f59e0b;color:#0f172a;padding:2px 9px;border-radius:999px;">SCBA</span></h1>
+        <p>Seguimiento de pujas en curso, próximas publicaciones y análisis histórico Precio Base → Valor de Venta</p>
+      </div>
+      <div class="topbar-meta">
+        <span class="meta-pill" id="meta-updated">Actualizado: --</span>
+        <span class="meta-pill" id="meta-totals">Cargando datos...</span>
+        <a class="btn-portal" href="https://subastas.scba.gov.ar/" target="_blank" rel="noopener">Portal SCBA ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Global Filters + Breadcrumb -->
+    <section class="filters-card">
+      <div class="filters-row">
+        <div class="filter-group">
+          <label>Zona Geográfica</label>
+          <div class="pill-group" id="zone-filters">
+            <button class="pill-btn active" data-zone="all">Todas</button>
+            <button class="pill-btn" data-zone="1">⭐ Prioritarias (Chivilcoy / Chacabuco / Las Flores / Bolívar)</button>
+            <button class="pill-btn" data-zone="2">📍 Zona Cercana</button>
+            <button class="pill-btn" data-zone="3">Resto PBA</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label for="dept-select">Depto. Judicial</label>
+          <select id="dept-select">
+            <option value="all">Todos los deptos.</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label>Moneda</label>
+          <div class="pill-group" id="currency-filters">
+            <button class="pill-btn active" data-curr="all">Todas</button>
+            <button class="pill-btn" data-curr="ARS">Pesos $</button>
+            <button class="pill-btn" data-curr="USD">Dólares U$S</button>
+          </div>
+        </div>
+
+        <div class="filter-group search-box">
+          <label for="search-input">Buscar bien, localidad, marca o código</label>
+          <input type="text" id="search-input" placeholder="Ej: Chivilcoy, Kangoo, Hilux, terreno, ME153..." />
+        </div>
+      </div>
+
+      <div class="breadcrumb-bar">
+        <div class="breadcrumb" id="breadcrumb"></div>
+        <button class="btn-reset" id="btn-reset-all">↺ Limpiar todos los filtros</button>
+      </div>
+    </section>
+
+    <!-- KPI & Advisor Cards -->
+    <section class="kpi-grid" id="kpi-grid"></section>
+
+    <!-- Interactive Category Tree Drill-Down -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">🗂️ Explorar por Rubros <span style="font-size:12.5px;font-weight:600;color:#64748b;">(Hacé clic para ir abriendo de general a específico)</span></h2>
+          <p class="panel-subtitle">Cada nivel calcula los promedios históricos de venta y filtra las subastas abiertas, publicadas y finalizadas.</p>
+        </div>
+      </div>
+      <div id="category-tree"></div>
+    </section>
+
+    <!-- Sector Navigation Tabs -->
+    <nav class="sector-nav" id="sector-nav">
+      <button class="nav-tab active" data-sector="all">🌐 Ver todo el Monitor</button>
+      <button class="nav-tab" data-sector="live">🔥 Abiertas en Puja <span class="nav-count" id="tab-cnt-live">0</span></button>
+      <button class="nav-tab" data-sector="published">📅 Últimas Publicadas <span class="nav-count" id="tab-cnt-pub">0</span></button>
+      <button class="nav-tab" data-sector="finalized">📊 Análisis Finalizadas (Base → Venta) <span class="nav-count" id="tab-cnt-fin">0</span></button>
+    </nav>
+
+    <!-- Sector 1: Open / In Progress Auctions -->
+    <section class="panel" id="sector-live">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">🔥 Subastas Abiertas — Cómo van pujando</h2>
+          <p class="panel-subtitle">Subastas en curso ordenadas por zona prioritaria y actividad de puja, comparadas contra la mediana y techo P75 histórico del sub-rubro.</p>
+        </div>
+      </div>
+      <div id="live-container"></div>
+    </section>
+
+    <!-- Sector 2: Latest Published Auctions -->
+    <section class="panel" id="sector-published">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">📅 Últimas Subastas Publicadas — Próximas a iniciar</h2>
+          <p class="panel-subtitle">Incluye referencia histórica del sub-rubro para estimar de antemano hasta qué valor conviene pujar.</p>
+        </div>
+      </div>
+      <div id="published-container"></div>
+    </section>
+
+    <!-- Sector 3: Finalized Auctions Analysis -->
+    <section class="panel" id="sector-finalized">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">📊 Análisis de Subastas Finalizadas — Evolución Precio Base → Valor de Venta</h2>
+          <p class="panel-subtitle">Comparativa histórica real para decidir hasta dónde conviene pujar sin sobrepagar.</p>
+        </div>
+        <div class="chart-controls">
+          <button class="pill-btn active" id="chart-mode-subrubro">📈 Comparativa por Sub-rubro</button>
+          <button class="pill-btn" id="chart-mode-evolution">📊 Evolución Base → Venta por Subasta</button>
+        </div>
+      </div>
+
+      <div class="chart-box" id="finalized-chart"></div>
+
+      <div class="table-toolbar">
+        <div class="pill-group" id="fin-filter-pills">
+          <button class="pill-btn active" data-fin="sold_base">✅ Vendidas con Base y Oferta</button>
+          <button class="pill-btn" data-fin="sold_all">Todas las Vendidas</button>
+          <button class="pill-btn" data-fin="unsold">Sin Ofertas / Desiertas</button>
+          <button class="pill-btn" data-fin="all">Todas las Finalizadas</button>
+        </div>
+        <div class="filter-group" style="flex-direction:row;align-items:center;gap:8px;">
+          <label for="fin-sort" style="margin:0;">Ordenar por:</label>
+          <select id="fin-sort">
+            <option value="recent">Más recientes primero</option>
+            <option value="pct_desc">Mayor % sobre Base</option>
+            <option value="pct_asc">Menor % sobre Base (Oportunidades)</option>
+            <option value="bids_desc">Mayor cantidad de pujas</option>
+            <option value="price_desc">Mayor valor final de venta</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Bien / Subasta</th>
+              <th>Rubro y Atributos</th>
+              <th>Depto. / Zona</th>
+              <th>Cierre</th>
+              <th>Base / Reserva</th>
+              <th>Valor Final</th>
+              <th>Evolución (Base → Venta)</th>
+              <th>Pujas</th>
+              <th>Ficha</th>
+            </tr>
+          </thead>
+          <tbody id="fin-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination-bar" id="fin-pagination"></div>
+    </section>
+  </main>
+
+  <script src="./data/subastas_data.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      const RUBRO_META = {
+        "Vehículos": {
+          icon: "🚗",
+          label: "Vehículos y Automotores",
+          subrubros: ["Autos", "Camionetas y Utilitarios", "Camiones y Acoplados", "Motos"]
+        },
+        "Inmuebles": {
+          icon: "🏠",
+          label: "Inmuebles",
+          subrubros: ["Casas y Viviendas", "Terrenos y Lotes", "Departamentos y PH", "Locales, Galpones y Campos", "Cocheras y Otros"]
+        },
+        "Otros Muebles": {
+          icon: "📦",
+          label: "Otros Bienes Muebles",
+          subrubros: ["Maquinaria e Industria", "Electrónica, Mobiliario y Varios"]
+        }
+      };
+
+      const state = {
+        data: null,
+        zone: "all",
+        dept: "all",
+        currency: "all",
+        search: "",
+        rubro: null,
+        subrubro: null,
+        // Level 3 filters
+        marca: null,
+        rangoAnio: null,
+        ocupacion: null,
+        dominio: null,
+        // UI tabs & charts
+        sector: "all",
+        chartMode: "subrubro",
+        finFilter: "sold_base",
+        finSort: "recent",
+        finLimit: 30
+      };
+
+      function esc(val) {
+        if (val === null || val === undefined) return "";
+        return String(val)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function normStr(s) {
+        return (s || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .trim();
+      }
+
+      function fmtMoney(amount, currency) {
+        const n = Number(amount || 0);
+        if (!n || n <= 0) return "Sin valor";
+        const prefix = currency === "USD" ? "U$S " : "$ ";
+        return prefix + n.toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+      }
+
+      function fmtPct(val) {
+        if (val === null || val === undefined || isNaN(val)) return "—";
+        const sign = val > 0 ? "+" : "";
+        return sign + Number(val).toLocaleString("es-AR", { maximumFractionDigits: 1 }) + "%";
+      }
+
+      function percentile(sortedArr, q) {
+        if (!sortedArr.length) return null;
+        const idx = (sortedArr.length - 1) * q;
+        const lo = Math.floor(idx);
+        const hi = Math.min(lo + 1, sortedArr.length - 1);
+        const frac = idx - lo;
+        return Math.round((sortedArr[lo] * (1 - frac) + sortedArr[hi] * frac) * 10) / 10;
+      }
+
+      function computeSubsetStats(items) {
+        const finalized = items.filter((x) => x.status === 5);
+        const soldTotal = finalized.filter((x) => x.sold).length;
+        const soldWithBase = finalized.filter(
+          (x) => x.sold && x.increase_pct !== null && x.increase_pct !== undefined && x.initial_price > 0
+        );
+        const pcts = soldWithBase.map((x) => x.increase_pct).sort((a, b) => a - b);
+        const mults = soldWithBase
+          .map((x) => x.multiplier)
+          .filter((v) => v !== null && v !== undefined)
+          .sort((a, b) => a - b);
+        const bids = soldWithBase.map((x) => x.bids_count || 0).filter((v) => v > 0);
+        return {
+          finalizedTotal: finalized.length,
+          soldTotal,
+          soldWithBase: soldWithBase.length,
+          saleRate: finalized.length ? Math.round((soldTotal / finalized.length) * 1000) / 10 : 0,
+          medianPct: percentile(pcts, 0.5),
+          p25Pct: percentile(pcts, 0.25),
+          p75Pct: percentile(pcts, 0.75),
+          medianMult: percentile(mults, 0.5),
+          avgBids: bids.length ? Math.round((bids.reduce((a, b) => a + b, 0) / bids.length) * 10) / 10 : 0
+        };
+      }
+
+      function matchesBaseFilters(item, opts) {
+        const ignoreCategory = opts && opts.ignoreCategory;
+        if (state.zone !== "all" && String(item.priority_level) !== state.zone) return false;
+        if (state.dept !== "all" && item.departamento_judicial !== state.dept) return false;
+        if (state.currency !== "all" && item.currency !== state.currency) return false;
+        if (state.search) {
+          const q = normStr(state.search);
+          const jud = item.judicial || {};
+          const hay = normStr(
+            [
+              item.code,
+              item.short_title,
+              item.title,
+              item.long_description,
+              item.subrubro,
+              item.marca,
+              item.departamento_judicial,
+              item.priority_city,
+              jud.localidad,
+              jud.caratula,
+              jud.expediente,
+              jud.juzgado
+            ].join(" ")
+          );
+          if (!hay.includes(q)) return false;
+        }
+        if (ignoreCategory) return true;
+        if (state.rubro && item.rubro !== state.rubro) return false;
+        if (state.subrubro && item.subrubro !== state.subrubro) return false;
+        if (state.marca && item.marca !== state.marca) return false;
+        if (state.rangoAnio && item.rango_anio !== state.rangoAnio) return false;
+        if (state.ocupacion && item.ocupacion !== state.ocupacion) return false;
+        if (state.dominio && item.dominio !== state.dominio) return false;
+        return true;
+      }
+
+      function getSubrubroRefStats(subrubro) {
+        // Compute reference stats from ALL finalized items matching currency/zone/search if possible, or global fallback
+        const allItems = state.data ? state.data.items : [];
+        const localSubset = allItems.filter(
+          (x) => x.status === 5 && x.subrubro === subrubro && (state.currency === "all" || x.currency === state.currency)
+        );
+        const st = computeSubsetStats(localSubset);
+        if (st.soldWithBase >= 2) return st;
+        const gStats = state.data && state.data.stats && state.data.stats.by_subrubro && state.data.stats.by_subrubro[subrubro];
+        if (gStats) {
+          return {
+            finalizedTotal: gStats.finalized_total,
+            soldTotal: gStats.sold_total,
+            soldWithBase: gStats.sold_with_base,
+            saleRate: gStats.sale_rate_pct,
+            medianPct: gStats.median_inc_pct,
+            p25Pct: gStats.p25_inc_pct,
+            p75Pct: gStats.p75_inc_pct,
+            medianMult: gStats.median_multiplier,
+            avgBids: gStats.avg_bids
+          };
+        }
+        return st;
+      }
+
+      function initDepartments() {
+        const select = document.getElementById("dept-select");
+        const depts = Array.from(
+          new Set((state.data.items || []).map((x) => x.departamento_judicial).filter((x) => x && x !== "Sin especificar"))
+        ).sort((a, b) => a.localeCompare(b, "es"));
+        select.innerHTML = '<option value="all">Todos los deptos.</option>' +
+          depts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
+      }
+
+      function renderBreadcrumb() {
+        const el = document.getElementById("breadcrumb");
+        const parts = [];
+        parts.push(
+          `<span class="crumb-chip ${!state.rubro ? "current" : ""}" data-crumb="root">Todos los rubros</span>`
+        );
+        if (state.rubro) {
+          const meta = RUBRO_META[state.rubro] || { icon: "", label: state.rubro };
+          parts.push(`<span>›</span><span class="crumb-chip ${!state.subrubro ? "current" : ""}" data-crumb="rubro">${meta.icon} ${esc(meta.label)}</span>`);
+        }
+        if (state.subrubro) {
+          const hasL3 = state.marca || state.rangoAnio || state.ocupacion || state.dominio;
+          parts.push(`<span>›</span><span class="crumb-chip ${!hasL3 ? "current" : ""}" data-crumb="subrubro">${esc(state.subrubro)}</span>`);
+        }
+        if (state.marca) parts.push(`<span>›</span><span class="crumb-chip current" data-crumb="marca">Marca: ${esc(state.marca)} ✕</span>`);
+        if (state.rangoAnio) parts.push(`<span>›</span><span class="crumb-chip current" data-crumb="rangoAnio">Año: ${esc(state.rangoAnio)} ✕</span>`);
+        if (state.ocupacion) parts.push(`<span>›</span><span class="crumb-chip current" data-crumb="ocupacion">${esc(state.ocupacion)} ✕</span>`);
+        if (state.dominio) parts.push(`<span>›</span><span class="crumb-chip current" data-crumb="dominio">${esc(state.dominio)} ✕</span>`);
+
+        el.innerHTML = parts.join(" ");
+        el.querySelectorAll("[data-crumb]").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const type = chip.getAttribute("data-crumb");
+            if (type === "root") {
+              state.rubro = null;
+              state.subrubro = null;
+              state.marca = state.rangoAnio = state.ocupacion = state.dominio = null;
+            } else if (type === "rubro") {
+              state.subrubro = null;
+              state.marca = state.rangoAnio = state.ocupacion = state.dominio = null;
+            } else if (type === "subrubro") {
+              state.marca = state.rangoAnio = state.ocupacion = state.dominio = null;
+            } else if (type === "marca") {
+              state.marca = null;
+            } else if (type === "rangoAnio") {
+              state.rangoAnio = null;
+            } else if (type === "ocupacion") {
+              state.ocupacion = null;
+            } else if (type === "dominio") {
+              state.dominio = null;
+            }
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+      }
+
+      function renderKPIs(filtered) {
+        const live = filtered.filter((x) => x.status === 3);
+        const liveWithBids = live.filter((x) => x.bids_count > 0).length;
+        const pub = filtered.filter((x) => x.status === 2);
+        const st = computeSubsetStats(filtered);
+
+        const scopeTitle = state.subrubro || (state.rubro ? RUBRO_META[state.rubro].label : "Todos los rubros");
+        let advisorText = "Sin suficientes finalizadas con base en este filtro.";
+        if (st.soldWithBase > 0 && st.medianPct !== null) {
+          const p25Mult = (1 + (st.p25Pct || 0) / 100).toFixed(2);
+          const p75Mult = (1 + (st.p75Pct || 0) / 100).toFixed(2);
+          advisorText = `El 50% central cierra entre <strong>${fmtPct(st.p25Pct)} (${p25Mult}x)</strong> y <strong>${fmtPct(st.p75Pct)} (${p75Mult}x)</strong> sobre la base. Promedio: <strong>${st.avgBids}</strong> pujas.`;
+        }
+
+        const kpiEl = document.getElementById("kpi-grid");
+        kpiEl.innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">🔥 Abiertas en Puja</div>
+            <div class="kpi-value">${live.length}</div>
+            <div class="kpi-sub">${liveWithBids} ya tienen ofertas activas</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">📅 Últimas Publicadas</div>
+            <div class="kpi-value">${pub.length}</div>
+            <div class="kpi-sub">Próximas subastas por iniciar</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">✅ Finalizadas Vendidas</div>
+            <div class="kpi-value">${st.soldTotal} <span style="font-size:15px;font-weight:600;color:#64748b;">/ ${st.finalizedTotal}</span></div>
+            <div class="kpi-sub">Efectividad de venta: <strong>${st.saleRate}%</strong></div>
+          </div>
+          <div class="kpi-card advisor">
+            <div class="kpi-label">💡 Guía de Puja — ${esc(scopeTitle)}</div>
+            <div class="kpi-value" style="font-size:22px;color:#1e3a8a;">
+              ${st.medianPct !== null ? `Mediana: ${fmtPct(st.medianPct)} <span style="font-size:15px;color:#15803d;">(${st.medianMult || "—"}x la base)</span>` : "Sin datos suficientes"}
+            </div>
+            <div class="advisor-range">${advisorText}</div>
+          </div>
+        `;
+      }
+
+      function renderCategoryTree(baseFiltered) {
+        const el = document.getElementById("category-tree");
+        const rubroKeys = ["Vehículos", "Inmuebles", "Otros Muebles"];
+
+        let html = '<div class="tree-level"><div class="tree-level-label">Nivel 1 — Rubro Principal</div><div class="rubro-grid">';
+        for (const rKey of rubroKeys) {
+          const meta = RUBRO_META[rKey];
+          const subset = baseFiltered.filter((x) => x.rubro === rKey);
+          const liveC = subset.filter((x) => x.status === 3).length;
+          const pubC = subset.filter((x) => x.status === 2).length;
+          const finC = subset.filter((x) => x.status === 5).length;
+          const st = computeSubsetStats(subset);
+          const active = state.rubro === rKey;
+
+          html += `
+            <button type="button" class="rubro-card ${active ? "active" : ""}" data-rubro="${esc(rKey)}">
+              <div class="rubro-title">
+                <span>${meta.icon} ${esc(meta.label)}</span>
+                <span style="font-size:13px;color:#64748b;">${active ? "▼" : "▶"}</span>
+              </div>
+              <div class="rubro-counts">
+                <span class="mini-badge live">${liveC} abiertas</span>
+                <span class="mini-badge pub">${pubC} publicadas</span>
+                <span class="mini-badge fin">${finC} finalizadas</span>
+              </div>
+              <div class="rubro-med">
+                ${st.medianPct !== null ? `Mediana venta: ${fmtPct(st.medianPct)} (${st.medianMult}x base)` : "Sin finalizadas con base"}
+              </div>
+            </button>
+          `;
+        }
+        html += "</div></div>";
+
+        // Level 2: Subrubros when a Rubro is selected
+        if (state.rubro && RUBRO_META[state.rubro]) {
+          const subList = RUBRO_META[state.rubro].subrubros;
+          html += `<div class="tree-level"><div class="tree-level-label">Nivel 2 — Sub-rubros dentro de ${esc(RUBRO_META[state.rubro].label)}</div><div class="subrubro-grid">`;
+          for (const sr of subList) {
+            const subset = baseFiltered.filter((x) => x.rubro === state.rubro && x.subrubro === sr);
+            const liveC = subset.filter((x) => x.status === 3).length;
+            const pubC = subset.filter((x) => x.status === 2).length;
+            const finC = subset.filter((x) => x.status === 5).length;
+            const st = computeSubsetStats(subset);
+            const active = state.subrubro === sr;
+
+            html += `
+              <button type="button" class="subrubro-card ${active ? "active" : ""}" data-subrubro="${esc(sr)}">
+                <div style="font-weight:700;font-size:13.5px;color:#0f172a;display:flex;justify-content:space-between;align-items:center;">
+                  <span>${esc(sr)}</span>
+                  <span style="font-size:11px;color:#64748b;">${subset.length}</span>
+                </div>
+                <div class="rubro-counts" style="margin-top:6px;">
+                  <span class="mini-badge live">${liveC} ab.</span>
+                  <span class="mini-badge pub">${pubC} pub.</span>
+                  <span class="mini-badge fin">${finC} fin.</span>
+                </div>
+                <div style="margin-top:6px;font-size:11.5px;color:#475569;font-weight:600;">
+                  ${st.medianPct !== null ? `Mediana: ${fmtPct(st.medianPct)} · P75: ${fmtPct(st.p75Pct)}` : "Sin datos de base"}
+                </div>
+              </button>
+            `;
+          }
+          html += "</div></div>";
+        }
+
+        // Level 3: Detailed attributes inside the selected Rubro / Subrubro
+        if (state.rubro === "Vehículos" && (state.subrubro || baseFiltered.some((x) => x.rubro === "Vehículos"))) {
+          const scope = baseFiltered.filter(
+            (x) => x.rubro === "Vehículos" && (!state.subrubro || x.subrubro === state.subrubro)
+          );
+          const byBrand = {};
+          const byYear = {};
+          scope.forEach((x) => {
+            const b = x.marca || "Otra / S/D";
+            byBrand[b] = (byBrand[b] || []);
+            byBrand[b].push(x);
+            const y = x.rango_anio || "Sin especificar";
+            byYear[y] = (byYear[y] || []);
+            byYear[y].push(x);
+          });
+          const brandsSorted = Object.entries(byBrand).sort((a, b) => b[1].length - a[1].length);
+          const yearOrder = ["2015 en adelante", "2005 a 2014", "Hasta 2004", "Sin especificar"];
+
+          html += `<div class="tree-level"><div class="tree-level-label">Nivel 3 — Desglose por Marca y Año (${esc(state.subrubro || "Todos los Vehículos")})</div><div class="attr-panel">`;
+          html += `<div><div style="font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:8px;">Por Marca</div><div class="pill-group">`;
+          for (const [brand, list] of brandsSorted) {
+            const st = computeSubsetStats(list);
+            const medTxt = st.medianPct !== null ? ` · ${fmtPct(st.medianPct)}` : "";
+            html += `<button type="button" class="attr-pill ${state.marca === brand ? "active" : ""}" data-marca="${esc(brand)}">${esc(brand)} <span>(${list.length}${medTxt})</span></button>`;
+          }
+          html += `</div></div><div><div style="font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:8px;">Por Rango de Año</div><div class="pill-group">`;
+          for (const yr of yearOrder) {
+            const list = byYear[yr] || [];
+            if (!list.length) continue;
+            const st = computeSubsetStats(list);
+            const medTxt = st.medianPct !== null ? ` · ${fmtPct(st.medianPct)}` : "";
+            html += `<button type="button" class="attr-pill ${state.rangoAnio === yr ? "active" : ""}" data-anio="${esc(yr)}">${esc(yr)} <span>(${list.length}${medTxt})</span></button>`;
+          }
+          html += `</div></div></div></div>`;
+        } else if (state.rubro === "Inmuebles") {
+          const scope = baseFiltered.filter(
+            (x) => x.rubro === "Inmuebles" && (!state.subrubro || x.subrubro === state.subrubro)
+          );
+          const ocupOrder = ["Desocupado", "Ocupado", "Sin especificar"];
+          const domOrder = ["100% Dominio", "Porcentaje / Derechos"];
+          html += `<div class="tree-level"><div class="tree-level-label">Nivel 3 — Desglose por Ocupación y Dominio (${esc(state.subrubro || "Todos los Inmuebles")})</div><div class="attr-panel">`;
+          html += `<div><div style="font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:8px;">Estado de Ocupación</div><div class="pill-group">`;
+          for (const oc of ocupOrder) {
+            const list = scope.filter((x) => x.ocupacion === oc);
+            if (!list.length) continue;
+            const st = computeSubsetStats(list);
+            const medTxt = st.medianPct !== null ? ` · ${fmtPct(st.medianPct)}` : "";
+            html += `<button type="button" class="attr-pill ${state.ocupacion === oc ? "active" : ""}" data-ocup="${esc(oc)}">${esc(oc)} <span>(${list.length}${medTxt})</span></button>`;
+          }
+          html += `</div></div><div><div style="font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:8px;">Tipo de Dominio</div><div class="pill-group">`;
+          for (const dm of domOrder) {
+            const list = scope.filter((x) => x.dominio === dm);
+            if (!list.length) continue;
+            const st = computeSubsetStats(list);
+            const medTxt = st.medianPct !== null ? ` · ${fmtPct(st.medianPct)}` : "";
+            html += `<button type="button" class="attr-pill ${state.dominio === dm ? "active" : ""}" data-dom="${esc(dm)}">${esc(dm)} <span>(${list.length}${medTxt})</span></button>`;
+          }
+          html += `</div></div></div></div>`;
+        }
+
+        el.innerHTML = html;
+
+        // Wire clicks
+        el.querySelectorAll("[data-rubro]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = btn.getAttribute("data-rubro");
+            if (state.rubro === val) {
+              state.rubro = null;
+              state.subrubro = null;
+            } else {
+              state.rubro = val;
+              state.subrubro = null;
+            }
+            state.marca = state.rangoAnio = state.ocupacion = state.dominio = null;
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+
+        el.querySelectorAll("[data-subrubro]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = btn.getAttribute("data-subrubro");
+            state.subrubro = state.subrubro === val ? null : val;
+            state.marca = state.rangoAnio = state.ocupacion = state.dominio = null;
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+
+        el.querySelectorAll("[data-marca]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = btn.getAttribute("data-marca");
+            state.marca = state.marca === val ? null : val;
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+
+        el.querySelectorAll("[data-anio]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = btn.getAttribute("data-anio");
+            state.rangoAnio = state.rangoAnio === val ? null : val;
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+
+        el.querySelectorAll("[data-ocup]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = btn.getAttribute("data-ocup");
+            state.ocupacion = state.ocupacion === val ? null : val;
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+
+        el.querySelectorAll("[data-dom]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = btn.getAttribute("data-dom");
+            state.dominio = state.dominio === val ? null : val;
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+      }
+
+      function priorityBadgeHtml(item) {
+        if (item.priority_level === 1) {
+          return `<span class="badge badge-prio1">⭐ ZONA PRIORITARIA${item.priority_city ? " (" + esc(item.priority_city) + ")" : ""}</span>`;
+        }
+        if (item.priority_level === 2) {
+          return `<span class="badge badge-prio2">📍 ZONA CERCANA${item.priority_city ? " (" + esc(item.priority_city) + ")" : ""}</span>`;
+        }
+        return "";
+      }
+
+      function cardImagesHtml(item) {
+        const imgs = (item.images || []).filter(Boolean).slice(0, 2);
+        if (!imgs.length) {
+          return `<div class="card-media"><div class="card-media-placeholder">Sin imagen disponible</div></div>`;
+        }
+        const cls = imgs.length >= 2 ? "card-media two-imgs" : "card-media";
+        return `<div class="${cls}">` +
+          imgs.map((src) => `<img src="${esc(src)}" alt="${esc(item.code)}" loading="lazy" onerror="this.style.display='none'" />`).join("") +
+          `</div>`;
+      }
+
+      function cardTagsHtml(item) {
+        const tags = [item.rubro, item.subrubro];
+        if (item.marca && item.marca !== "Otra / S/D") tags.push(item.marca);
+        if (item.anio) tags.push(String(item.anio));
+        if (item.ocupacion && item.ocupacion !== "Sin especificar") tags.push(item.ocupacion);
+        if (item.dominio === "Porcentaje / Derechos") tags.push("% / Derechos");
+        if (item.departamento_judicial && item.departamento_judicial !== "Sin especificar") tags.push(item.departamento_judicial);
+        return tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+      }
+
+      function renderLiveSection(filtered) {
+        const el = document.getElementById("live-container");
+        const live = filtered
+          .filter((x) => x.status === 3)
+          .sort((a, b) => (a.priority_level - b.priority_level) || ((b.bids_count || 0) - (a.bids_count || 0)) || (b.id - a.id));
+
+        document.getElementById("tab-cnt-live").textContent = live.length;
+        if (!live.length) {
+          el.innerHTML = `<div class="empty-state">No hay subastas en curso para los filtros seleccionados.</div>`;
+          return;
+        }
+
+        let html = '<div class="cards-grid">';
+        for (const item of live) {
+          const ref = getSubrubroRefStats(item.subrubro);
+          const curPct = item.increase_pct !== null && item.increase_pct !== undefined ? item.increase_pct : 0;
+          const p75 = ref.p75Pct !== null && ref.p75Pct > 0 ? ref.p75Pct : 200;
+          const med = ref.medianPct !== null ? ref.medianPct : 60;
+          const barPct = Math.min(100, Math.max(4, Math.round((curPct / Math.max(p75, 10)) * 100)));
+
+          let semClass = "neutral";
+          let semText = "Sin referencia histórica suficiente";
+          let fillCol = "#2563eb";
+          if (item.initial_price <= 0) {
+            semClass = "neutral";
+            semText = "Subasta sin base fija — evaluar valor de mercado";
+          } else if (ref.medianPct !== null) {
+            if ((item.bids_count || 0) === 0) {
+              semClass = "green";
+              semText = `🟢 Sin ofertas aún · Mediana del rubro: ${fmtPct(med)}`;
+              fillCol = "#16a34a";
+            } else if (curPct <= med) {
+              semClass = "green";
+              semText = `🟢 En rango conveniente (Mediana: ${fmtPct(med)})`;
+              fillCol = "#16a34a";
+            } else if (curPct <= p75) {
+              semClass = "yellow";
+              semText = `🟡 Sobre la mediana (${fmtPct(med)}) · Techo P75: ${fmtPct(p75)}`;
+              fillCol = "#d97706";
+            } else {
+              semClass = "red";
+              semText = `🔴 Superó el techo habitual P75 (${fmtPct(p75)})`;
+              fillCol = "#dc2626";
+            }
+          }
+
+          const jud = item.judicial || {};
+          const locText = [jud.domicilio, jud.localidad].filter(Boolean).join(" — ") || item.departamento_judicial;
+          const edictoLink = jud.edicto_url ? `<a class="btn-edicto" href="${esc(jud.edicto_url)}" target="_blank" rel="noopener">Edicto</a>` : "";
+
+          html += `
+            <article class="auction-card prio-${item.priority_level}">
+              <div style="position:relative;">
+                ${cardImagesHtml(item)}
+                <div class="card-badges-top">
+                  <span class="badge badge-code">${esc(item.code)}</span>
+                  <span class="badge badge-live">🔥 EN PUJA (${item.bids_count || 0} ofertas)</span>
+                  ${priorityBadgeHtml(item)}
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="card-tags">${cardTagsHtml(item)}</div>
+                <h3 class="card-title">${esc(item.title || item.short_title)}</h3>
+
+                <div class="bid-box">
+                  <div class="bid-numbers">
+                    <div>
+                      <div class="bid-col-label">${esc(item.price_type)}</div>
+                      <div class="bid-base">${item.initial_price > 0 ? fmtMoney(item.initial_price, item.currency) : "Sin Base"}</div>
+                    </div>
+                    <div style="text-align:right;">
+                      <div class="bid-col-label">Oferta / Tramo Actual</div>
+                      <div class="bid-current">${item.current_or_final_price > 0 ? fmtMoney(item.current_or_final_price, item.currency) : "Sin ofertas"}</div>
+                    </div>
+                  </div>
+                  ${item.initial_price > 0 ? `
+                    <div class="progress-track">
+                      <div class="progress-fill" style="width:${barPct}%;background:${fillCol};"></div>
+                    </div>
+                  ` : ""}
+                  <div class="semaforo ${semClass}">
+                    <span>${semText}</span>
+                    ${item.increase_pct !== null ? `<span>${fmtPct(item.increase_pct)} (${item.multiplier}x)</span>` : ""}
+                  </div>
+                </div>
+
+                <div class="card-meta">
+                  <div><strong>⏰ Cierra:</strong> ${esc(item.end_date_disp || (item.dates_amounts && item.dates_amounts.cierre_subasta) || "Ver ficha")}</div>
+                  ${locText ? `<div><strong>📍 Ubicación:</strong> ${esc(locText)}</div>` : ""}
+                  ${jud.juzgado ? `<div><strong>⚖️ Juzgado:</strong> ${esc(jud.juzgado)}</div>` : ""}
+                </div>
+
+                <div class="card-footer">
+                  <div style="display:flex;gap:6px;">${edictoLink}</div>
+                  <a class="btn-link" href="${esc(item.url)}" target="_blank" rel="noopener">Ver Subasta →</a>
+                </div>
+              </div>
+            </article>
+          `;
+        }
+        html += "</div>";
+        el.innerHTML = html;
+      }
+
+      function renderPublishedSection(filtered) {
+        const el = document.getElementById("published-container");
+        const pub = filtered
+          .filter((x) => x.status === 2)
+          .sort((a, b) => (a.priority_level - b.priority_level) || (b.id - a.id));
+
+        document.getElementById("tab-cnt-pub").textContent = pub.length;
+        if (!pub.length) {
+          el.innerHTML = `<div class="empty-state">No hay subastas próximas publicadas para los filtros seleccionados.</div>`;
+          return;
+        }
+
+        let html = '<div class="cards-grid">';
+        for (const item of pub) {
+          const ref = getSubrubroRefStats(item.subrubro);
+          const jud = item.judicial || {};
+          const da = item.dates_amounts || {};
+          const locText = [jud.domicilio, jud.localidad].filter(Boolean).join(" — ") || item.departamento_judicial;
+          const edictoLink = jud.edicto_url ? `<a class="btn-edicto" href="${esc(jud.edicto_url)}" target="_blank" rel="noopener">Edicto</a>` : "";
+
+          let refBox = "";
+          if (item.initial_price > 0 && ref.medianPct !== null) {
+            const estMed = item.initial_price * (1 + ref.medianPct / 100);
+            const estP75 = item.initial_price * (1 + (ref.p75Pct || ref.medianPct) / 100);
+            refBox = `
+              <div class="semaforo neutral" style="flex-direction:column;align-items:flex-start;gap:2px;background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a;">
+                <div>💡 <strong>Referencia histórica (${esc(item.subrubro)}):</strong></div>
+                <div>Mediana cierra en <strong>${fmtMoney(estMed, item.currency)}</strong> (${fmtPct(ref.medianPct)}) · P75: <strong>${fmtMoney(estP75, item.currency)}</strong></div>
+              </div>
+            `;
+          }
+
+          html += `
+            <article class="auction-card prio-${item.priority_level}">
+              <div style="position:relative;">
+                ${cardImagesHtml(item)}
+                <div class="card-badges-top">
+                  <span class="badge badge-code">${esc(item.code)}</span>
+                  <span class="badge badge-pub">📅 PUBLICADA</span>
+                  ${priorityBadgeHtml(item)}
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="card-tags">${cardTagsHtml(item)}</div>
+                <h3 class="card-title">${esc(item.title || item.short_title)}</h3>
+
+                <div class="bid-box">
+                  <div class="bid-numbers">
+                    <div>
+                      <div class="bid-col-label">${esc(item.price_type)}</div>
+                      <div class="bid-current" style="color:#1e3a8a;">${item.initial_price > 0 ? fmtMoney(item.initial_price, item.currency) : "Sin Base"}</div>
+                    </div>
+                    <div style="text-align:right;font-size:12px;color:#475569;">
+                      <div><strong>Inicio:</strong> ${esc(item.start_date_disp || da.inicio_subasta || "Ver ficha")}</div>
+                      <div><strong>Cierre:</strong> ${esc(item.end_date_disp || da.cierre_subasta || "Ver ficha")}</div>
+                    </div>
+                  </div>
+                </div>
+                ${refBox}
+
+                <div class="card-meta">
+                  ${da.deposito_garantia ? `<div><strong>💰 Depósito:</strong> ${esc(da.deposito_garantia)}</div>` : ""}
+                  ${locText ? `<div><strong>📍 Ubicación:</strong> ${esc(locText)}</div>` : ""}
+                  ${jud.juzgado ? `<div><strong>⚖️ Juzgado:</strong> ${esc(jud.juzgado)}</div>` : ""}
+                </div>
+
+                <div class="card-footer">
+                  <div style="display:flex;gap:6px;">${edictoLink}</div>
+                  <a class="btn-link" href="${esc(item.url)}" target="_blank" rel="noopener">Ver Subasta →</a>
+                </div>
+              </div>
+            </article>
+          `;
+        }
+        html += "</div>";
+        el.innerHTML = html;
+      }
+
+      function renderFinalizedChart(finFiltered) {
+        const chartEl = document.getElementById("finalized-chart");
+        if (state.chartMode === "subrubro") {
+          const bySr = {};
+          finFiltered.forEach((x) => {
+            if (!bySr[x.subrubro]) bySr[x.subrubro] = [];
+            bySr[x.subrubro].push(x);
+          });
+          const rows = Object.entries(bySr)
+            .map(([sr, list]) => ({ sr, st: computeSubsetStats(list) }))
+            .filter((r) => r.st.soldWithBase > 0)
+            .sort((a, b) => (b.st.medianPct || 0) - (a.st.medianPct || 0));
+
+          if (!rows.length) {
+            chartEl.innerHTML = `<div class="empty-state">No hay subastas finalizadas vendidas con precio base en este filtro para graficar.</div>`;
+            return;
+          }
+          const maxScale = Math.max(100, ...rows.map((r) => Math.min(r.st.p75Pct || r.st.medianPct || 0, 600)));
+
+          let html = `
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12.5px;">
+              <strong>Porcentaje de aumento sobre el Precio Base por Sub-rubro (Mediana y Techo P75)</strong>
+              <span style="color:#475569;">
+                <span style="display:inline-block;width:11px;height:11px;background:#1e3a8a;border-radius:3px;vertical-align:middle;"></span> Mediana histórica
+                &nbsp;·&nbsp;
+                <span style="display:inline-block;width:11px;height:11px;background:#bfdbfe;border-radius:3px;vertical-align:middle;"></span> Rango hasta P75
+              </span>
+            </div>
+          `;
+          for (const r of rows) {
+            const med = r.st.medianPct || 0;
+            const p75 = r.st.p75Pct !== null ? r.st.p75Pct : med;
+            const medW = Math.min(100, Math.max(2, Math.round((med / maxScale) * 100)));
+            const p75W = Math.min(100, Math.max(medW, Math.round((p75 / maxScale) * 100)));
+            html += `
+              <div class="bar-chart-row">
+                <div>
+                  <strong>${esc(r.sr)}</strong>
+                  <div style="font-size:11px;color:#64748b;">${r.st.soldTotal}/${r.st.finalizedTotal} vendidas (${r.st.saleRate}%) · ${r.st.avgBids} pujas prom.</div>
+                </div>
+                <div class="bar-track" title="Mediana ${fmtPct(med)} | P75 ${fmtPct(p75)}">
+                  <div class="bar-p75" style="width:${p75W}%;"></div>
+                  <div class="bar-med" style="width:${medW}%;"></div>
+                </div>
+                <div style="text-align:right;font-weight:700;color:#1e3a8a;">
+                  Med: ${fmtPct(med)} <span style="color:#64748b;font-weight:600;">(P75: ${fmtPct(p75)})</span>
+                </div>
+              </div>
+            `;
+          }
+          chartEl.innerHTML = html;
+        } else {
+          // Mode: evolution Base -> Final Sale Price for individual finalized auctions
+          const list = finFiltered
+            .filter((x) => x.sold && x.initial_price > 0 && x.current_or_final_price > 0)
+            .sort((a, b) => (b.id - a.id))
+            .slice(0, 15);
+
+          if (!list.length) {
+            chartEl.innerHTML = `<div class="empty-state">No hay subastas vendidas con precio base y oferta en este filtro para graficar.</div>`;
+            return;
+          }
+          let html = `
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12.5px;">
+              <strong>Evolución individual: Precio Base vs. Valor Final de Venta (últimas ${list.length} vendidas del filtro)</strong>
+              <span style="color:#475569;">
+                <span style="display:inline-block;width:11px;height:11px;background:#64748b;border-radius:3px;vertical-align:middle;"></span> Precio Base / Reserva
+                &nbsp;·&nbsp;
+                <span style="display:inline-block;width:11px;height:11px;background:#16a34a;border-radius:3px;vertical-align:middle;"></span> Valor Final de Venta
+              </span>
+            </div>
+          `;
+          for (const x of list) {
+            const baseShare = Math.min(100, Math.max(4, Math.round((x.initial_price / x.current_or_final_price) * 100)));
+            html += `
+              <div class="bar-chart-row">
+                <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(x.short_title)}">
+                  <span style="font-weight:700;color:#0f172a;">${esc(x.code)}</span> · ${esc(x.subrubro)}
+                  <div style="font-size:11px;color:#64748b;overflow:hidden;text-overflow:ellipsis;">${esc(x.short_title)}</div>
+                </div>
+                <div class="bar-track" title="Base ${fmtMoney(x.initial_price, x.currency)} -> Venta ${fmtMoney(x.current_or_final_price, x.currency)}">
+                  <div class="bar-sale-seg" style="width:100%;"></div>
+                  <div class="bar-base-seg" style="width:${baseShare}%;"></div>
+                </div>
+                <div style="text-align:right;font-size:12px;">
+                  <span style="color:#475569;">${fmtMoney(x.initial_price, x.currency)}</span> →
+                  <strong style="color:#15803d;">${fmtMoney(x.current_or_final_price, x.currency)}</strong>
+                  <span style="color:#1e3a8a;font-weight:700;"> (${fmtPct(x.increase_pct)})</span>
+                </div>
+              </div>
+            `;
+          }
+          chartEl.innerHTML = html;
+        }
+      }
+
+      function renderFinalizedSection(filtered) {
+        const finAll = filtered.filter((x) => x.status === 5);
+        document.getElementById("tab-cnt-fin").textContent = finAll.length;
+
+        renderFinalizedChart(finAll);
+
+        let rows = finAll.slice();
+        if (state.finFilter === "sold_base") {
+          rows = rows.filter((x) => x.sold && x.initial_price > 0);
+        } else if (state.finFilter === "sold_all") {
+          rows = rows.filter((x) => x.sold);
+        } else if (state.finFilter === "unsold") {
+          rows = rows.filter((x) => !x.sold);
+        }
+
+        if (state.finSort === "recent") {
+          rows.sort((a, b) => (a.priority_level - b.priority_level) || (b.id - a.id));
+        } else if (state.finSort === "pct_desc") {
+          rows.sort((a, b) => (b.increase_pct ?? -1) - (a.increase_pct ?? -1));
+        } else if (state.finSort === "pct_asc") {
+          rows.sort((a, b) => (a.increase_pct ?? 999999) - (b.increase_pct ?? 999999));
+        } else if (state.finSort === "bids_desc") {
+          rows.sort((a, b) => (b.bids_count || 0) - (a.bids_count || 0));
+        } else if (state.finSort === "price_desc") {
+          rows.sort((a, b) => (b.current_or_final_price || 0) - (a.current_or_final_price || 0));
+        }
+
+        const tbody = document.getElementById("fin-tbody");
+        const pagEl = document.getElementById("fin-pagination");
+
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:28px;color:#64748b;">No hay subastas finalizadas que coincidan con los filtros elegidos.</td></tr>`;
+          pagEl.innerHTML = "";
+          return;
+        }
+
+        const visible = rows.slice(0, state.finLimit);
+        tbody.innerHTML = visible.map((x) => {
+          const thumb = x.thumb_url
+            ? `<img class="td-thumb" src="${esc(x.thumb_url)}" loading="lazy" alt="${esc(x.code)}" onerror="this.style.visibility='hidden'" />`
+            : `<div class="td-thumb"></div>`;
+
+          const attrParts = [];
+          if (x.marca && x.marca !== "Otra / S/D") attrParts.push(x.marca);
+          if (x.anio) attrParts.push(String(x.anio));
+          if (x.ocupacion && x.ocupacion !== "Sin especificar") attrParts.push(x.ocupacion);
+          if (x.dominio === "Porcentaje / Derechos") attrParts.push("% / Derechos");
+
+          const prioTxt = x.priority_level === 1
+            ? `<span class="badge badge-prio1">⭐ ${esc(x.priority_city || "Prioritaria")}</span>`
+            : (x.priority_level === 2 ? `<span class="badge badge-prio2">📍 ${esc(x.priority_city || "Cercana")}</span>` : "");
+
+          let evoHtml = `<span style="color:#94a3b8;">Sin ofertas</span>`;
+          if (x.sold) {
+            if (x.initial_price > 0 && x.increase_pct !== null) {
+              const barW = Math.min(100, Math.max(6, Math.round((x.increase_pct / 250) * 100)));
+              evoHtml = `
+                <div style="font-weight:800;color:#15803d;">${fmtPct(x.increase_pct)} <span style="font-size:11.5px;color:#1e3a8a;">(${x.multiplier}x)</span></div>
+                <div style="font-size:11px;color:#475569;">+${fmtMoney(x.increase_amount, x.currency)}</div>
+                <div class="evo-bar-wrap"><div class="evo-bar-fill" style="width:${barW}%;"></div></div>
+              `;
+            } else {
+              evoHtml = `<span style="color:#1e3a8a;font-weight:700;">Vendida (Sin Base)</span>`;
+            }
+          }
+
+          return `
+            <tr>
+              <td>
+                <div class="td-item">
+                  ${thumb}
+                  <div>
+                    <div style="font-weight:700;color:#0f172a;">${esc(x.code)}</div>
+                    <div style="font-size:12px;color:#334155;">${esc(x.short_title)}</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div style="font-weight:700;">${esc(x.subrubro)}</div>
+                <div style="font-size:11.5px;color:#64748b;">${esc(attrParts.join(" · ") || x.rubro)}</div>
+              </td>
+              <td>
+                <div>${esc(x.departamento_judicial)}</div>
+                <div style="margin-top:3px;">${prioTxt}</div>
+              </td>
+              <td style="white-space:nowrap;font-size:12px;color:#475569;">${esc(x.end_date_disp || "—")}</td>
+              <td style="white-space:nowrap;font-weight:600;color:#475569;">
+                ${x.initial_price > 0 ? fmtMoney(x.initial_price, x.currency) : `<span style="color:#94a3b8;">${esc(x.price_type)}</span>`}
+              </td>
+              <td style="white-space:nowrap;font-weight:800;color:${x.sold ? "#15803d" : "#94a3b8"};">
+                ${x.sold ? fmtMoney(x.current_or_final_price, x.currency) : "Desierta"}
+              </td>
+              <td>${evoHtml}</td>
+              <td style="text-align:center;font-weight:700;">${x.bids_count || 0}</td>
+              <td style="white-space:nowrap;"><a class="btn-edicto" href="${esc(x.url)}" target="_blank" rel="noopener">Ver →</a></td>
+            </tr>
+          `;
+        }).join("");
+
+        pagEl.innerHTML = `
+          <span>Mostrando <strong>${visible.length}</strong> de <strong>${rows.length}</strong> subastas finalizadas</span>
+          ${visible.length < rows.length ? `<button class="btn-reset" id="btn-show-more">Cargar 40 más ↓</button>` : ""}
+        `;
+        const moreBtn = document.getElementById("btn-show-more");
+        if (moreBtn) {
+          moreBtn.addEventListener("click", () => {
+            state.finLimit += 40;
+            renderFinalizedSection(filtered);
+          });
+        }
+      }
+
+      function updateSectorVisibility() {
+        const sLive = document.getElementById("sector-live");
+        const sPub = document.getElementById("sector-published");
+        const sFin = document.getElementById("sector-finalized");
+        sLive.classList.toggle("hidden", state.sector !== "all" && state.sector !== "live");
+        sPub.classList.toggle("hidden", state.sector !== "all" && state.sector !== "published");
+        sFin.classList.toggle("hidden", state.sector !== "all" && state.sector !== "finalized");
+      }
+
+      function renderAll() {
+        if (!state.data) return;
+        const allItems = state.data.items || [];
+        const baseFiltered = allItems.filter((x) => matchesBaseFilters(x, { ignoreCategory: true }));
+        const filtered = allItems.filter((x) => matchesBaseFilters(x, { ignoreCategory: false }));
+
+        renderBreadcrumb();
+        renderKPIs(filtered);
+        renderCategoryTree(baseFiltered);
+        renderLiveSection(filtered);
+        renderPublishedSection(filtered);
+        renderFinalizedSection(filtered);
+        updateSectorVisibility();
+      }
+
+      function wireGlobalControls() {
+        document.querySelectorAll("#zone-filters [data-zone]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.zone = btn.getAttribute("data-zone");
+            document.querySelectorAll("#zone-filters [data-zone]").forEach((b) => {
+              b.classList.remove("active", "prio-active");
+            });
+            btn.classList.add(state.zone === "1" ? "prio-active" : "active");
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+
+        document.getElementById("dept-select").addEventListener("change", (e) => {
+          state.dept = e.target.value;
+          state.finLimit = 30;
+          renderAll();
+        });
+
+        document.querySelectorAll("#currency-filters [data-curr]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.currency = btn.getAttribute("data-curr");
+            document.querySelectorAll("#currency-filters [data-curr]").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+
+        document.getElementById("search-input").addEventListener("input", (e) => {
+          state.search = e.target.value;
+          state.finLimit = 30;
+          renderAll();
+        });
+
+        document.getElementById("btn-reset-all").addEventListener("click", () => {
+          state.zone = "all";
+          state.dept = "all";
+          state.currency = "all";
+          state.search = "";
+          state.rubro = state.subrubro = null;
+          state.marca = state.rangoAnio = state.ocupacion = state.dominio = null;
+          state.finLimit = 30;
+          document.getElementById("dept-select").value = "all";
+          document.getElementById("search-input").value = "";
+          document.querySelectorAll("#zone-filters [data-zone]").forEach((b) => {
+            b.classList.remove("active", "prio-active");
+            if (b.getAttribute("data-zone") === "all") b.classList.add("active");
+          });
+          document.querySelectorAll("#currency-filters [data-curr]").forEach((b) => {
+            b.classList.toggle("active", b.getAttribute("data-curr") === "all");
+          });
+          renderAll();
+        });
+
+        document.querySelectorAll("#sector-nav [data-sector]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.sector = btn.getAttribute("data-sector");
+            document.querySelectorAll("#sector-nav [data-sector]").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            updateSectorVisibility();
+          });
+        });
+
+        document.getElementById("chart-mode-subrubro").addEventListener("click", () => {
+          state.chartMode = "subrubro";
+          document.getElementById("chart-mode-subrubro").classList.add("active");
+          document.getElementById("chart-mode-evolution").classList.remove("active");
+          renderAll();
+        });
+
+        document.getElementById("chart-mode-evolution").addEventListener("click", () => {
+          state.chartMode = "evolution";
+          document.getElementById("chart-mode-evolution").classList.add("active");
+          document.getElementById("chart-mode-subrubro").classList.remove("active");
+          renderAll();
+        });
+
+        document.querySelectorAll("#fin-filter-pills [data-fin]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.finFilter = btn.getAttribute("data-fin");
+            document.querySelectorAll("#fin-filter-pills [data-fin]").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            state.finLimit = 30;
+            renderAll();
+          });
+        });
+
+        document.getElementById("fin-sort").addEventListener("change", (e) => {
+          state.finSort = e.target.value;
+          renderAll();
+        });
+      }
+
+      async function boot() {
+        let data = window.SUBASTAS_DATA || null;
+        if (!data) {
+          const resp = await fetch("./data/subastas_data.json");
+          data = await resp.json();
+        }
+        state.data = data;
+        document.getElementById("meta-updated").textContent = "Actualizado: " + (data.generated_at_disp || "--");
+        const c = data.counts || {};
+        document.getElementById("meta-totals").textContent =
+          `${c.total || 0} subastas (${c.in_progress || 0} en puja · ${c.published || 0} publicadas · ${c.finalized || 0} finalizadas)`;
+
+        initDepartments();
+        wireGlobalControls();
+        renderAll();
+      }
+
+      boot().catch((err) => {
+        console.error(err);
+        document.getElementById("meta-totals").textContent = "Error al cargar los datos";
+      });
+    })();
+  </script>
+</body>
+</html>

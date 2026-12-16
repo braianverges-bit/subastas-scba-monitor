@@ -48,6 +48,6 @@ jobs:
         run: |
           git config user.name "monitor-subastas-bot"
           git config user.email "monitor-subastas-bot@users.noreply.github.com"
-          git add subastas_scba.db
-          git diff --cached --quiet || git commit -m "Actualiza subastas vistas $(date -u +%Y-%m-%d)"
+          git add subastas_scba.db data/subastas_data.json data/subastas_data.js
+          git diff --cached --quiet || git commit -m "Actualiza subastas vistas y monitor web $(date -u +%Y-%m-%d)"
           git push
