@@ -1,6 +1,6 @@
 window.SUBASTAS_DATA = {
-  "generated_at": "2026-12-16T19:47:04-03:00",
-  "generated_at_disp": "16/12/2026 19:47 hs",
+  "generated_at": "2026-12-17T08:30:13-03:00",
+  "generated_at_disp": "17/12/2026 08:30 hs",
   "counts": {
     "total": 338,
     "in_progress": 25,
@@ -4224,9 +4224,9 @@ window.SUBASTAS_DATA = {
       "base_value": null,
       "reserve_price": 8500000.0,
       "has_initial_value": true,
-      "actual_bid_amount": 11050000.0,
-      "actual_bid_currency_str": "$ 11050000,00",
-      "bids_count": 7,
+      "actual_bid_amount": 11475000.0,
+      "actual_bid_currency_str": "$ 11475000,00",
+      "bids_count": 8,
       "lot_currency_symbol": "$",
       "lot_currency_text": "Pesos",
       "start_date_iso": "2026-12-01T11:00:00-03:00",
@@ -4284,11 +4284,11 @@ window.SUBASTAS_DATA = {
       "currency": "ARS",
       "initial_price": 8500000.0,
       "price_type": "Precio de Reserva",
-      "current_or_final_price": 11050000.0,
+      "current_or_final_price": 11475000.0,
       "sold": false,
-      "increase_amount": 2550000.0,
-      "increase_pct": 30.0,
-      "multiplier": 1.3
+      "increase_amount": 2975000.0,
+      "increase_pct": 35.0,
+      "multiplier": 1.35
     },
     {
       "id": 5347,
@@ -5157,9 +5157,9 @@ window.SUBASTAS_DATA = {
       "base_value": 88482.0,
       "reserve_price": null,
       "has_initial_value": true,
-      "actual_bid_amount": 340655.7,
-      "actual_bid_currency_str": "$ 340655,70",
-      "bids_count": 58,
+      "actual_bid_amount": 345079.8,
+      "actual_bid_currency_str": "$ 345079,80",
+      "bids_count": 59,
       "lot_currency_symbol": "$",
       "lot_currency_text": "Pesos",
       "start_date_iso": "2026-12-03T10:00:00-03:00",
@@ -5217,11 +5217,11 @@ window.SUBASTAS_DATA = {
       "currency": "ARS",
       "initial_price": 88482.0,
       "price_type": "Con Base",
-      "current_or_final_price": 340655.7,
+      "current_or_final_price": 345079.8,
       "sold": false,
-      "increase_amount": 252173.7,
-      "increase_pct": 285.0,
-      "multiplier": 3.85
+      "increase_amount": 256597.8,
+      "increase_pct": 290.0,
+      "multiplier": 3.9
     },
     {
       "id": 5328,
