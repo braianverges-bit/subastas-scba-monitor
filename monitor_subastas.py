@@ -622,6 +622,19 @@ class AuctionDatabase:
             )
             """
         )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS seen_csjn_auctions (
+                auction_id INTEGER PRIMARY KEY,
+                code TEXT,
+                category TEXT,
+                title TEXT,
+                url TEXT,
+                first_seen_at TEXT,
+                notified INTEGER DEFAULT 1
+            )
+            """
+        )
         self.conn.commit()
 
     def is_empty(self) -> bool:
@@ -629,8 +642,17 @@ class AuctionDatabase:
         count = cur.fetchone()[0]
         return count == 0
 
+    def is_csjn_empty(self) -> bool:
+        cur = self.conn.execute("SELECT COUNT(*) FROM seen_csjn_auctions")
+        count = cur.fetchone()[0]
+        return count == 0
+
     def get_seen_ids(self) -> set:
         cur = self.conn.execute("SELECT auction_id FROM seen_auctions")
+        return {row[0] for row in cur.fetchall()}
+
+    def get_seen_csjn_ids(self) -> set:
+        cur = self.conn.execute("SELECT auction_id FROM seen_csjn_auctions")
         return {row[0] for row in cur.fetchall()}
 
     def mark_seen(self, auctions: List[Dict[str, Any]], notified: bool = True) -> None:
@@ -654,188 +676,255 @@ class AuctionDatabase:
             )
         self.conn.commit()
 
+    def mark_csjn_seen(self, auctions: List[Dict[str, Any]], notified: bool = True) -> None:
+        now = datetime.now().isoformat(timespec="seconds")
+        for a in auctions:
+            self.conn.execute(
+                """
+                INSERT OR REPLACE INTO seen_csjn_auctions
+                (auction_id, code, category, title, url, first_seen_at, notified)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    a["id"],
+                    a.get("code", ""),
+                    a.get("category", ""),
+                    a.get("title") or a.get("short_title", ""),
+                    a.get("url", ""),
+                    now,
+                    1 if notified else 0,
+                ),
+            )
+        self.conn.commit()
+
     def close(self) -> None:
         self.conn.close()
+
+
+CSJN_PORTAL_URL = "https://subastaselectronicasjudiciales.csjn.gov.ar"
+DASHBOARD_PUBLIC_URL = "https://braianverges-bit.github.io/subastas-scba-monitor/"
+
+
+def _render_email_card(idx: int, item: Dict[str, Any], is_csjn: bool = False) -> str:
+    """Renderiza una tarjeta individual de subasta (SCBA o CSJN) para el correo HTML."""
+    title = html_lib.escape(item.get("title") or item.get("short_title") or f"Subasta #{item['id']}")
+    category = html_lib.escape(item.get("category") or "Subasta")
+    code = html_lib.escape(item.get("code") or f"ID {item['id']}")
+    status = html_lib.escape(item.get("status_label") or str(item.get("status") or "Publicada"))
+    url = html_lib.escape(item.get("url") or (CSJN_PORTAL_URL if is_csjn else BASE_URL))
+    prio_level = item.get("priority_level", 3)
+    prio_city = html_lib.escape(item.get("priority_city") or "")
+
+    source_badge = (
+        '<span style="display: inline-block; background: #6d28d9; color: #ffffff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-right: 6px;">⚖️ CSJN FEDERAL</span>'
+        if is_csjn
+        else '<span style="display: inline-block; background: #1e3a8a; color: #ffffff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-right: 6px;">🏛️ SCBA</span>'
+    )
+
+    if prio_level == 1:
+        card_border = "2px solid #f59e0b"
+        prio_badge = f'<span style="display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 6px;">⭐ ZONA PRIORITARIA ({prio_city})</span>'
+    elif prio_level == 2:
+        card_border = "2px solid #0ea5e9"
+        prio_badge = f'<span style="display: inline-block; background: #e0f2fe; color: #075985; border: 1px solid #38bdf8; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 6px;">📍 ZONA CERCANA ({prio_city})</span>'
+    else:
+        card_border = "1px solid #cbd5e1"
+        prio_badge = ""
+
+    imgs = item.get("images") or []
+    if len(imgs) >= 2:
+        img_section = f"""
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 14px 0;">
+          <tr>
+            <td width="49%" valign="top" style="padding-right: 1%;">
+              <a href="{url}" target="_blank">
+                <img src="{html_lib.escape(imgs[0])}" alt="Imagen 1" style="width: 100%; height: 210px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; display: block;" />
+              </a>
+            </td>
+            <td width="49%" valign="top" style="padding-left: 1%;">
+              <a href="{url}" target="_blank">
+                <img src="{html_lib.escape(imgs[1])}" alt="Imagen 2" style="width: 100%; height: 210px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; display: block;" />
+              </a>
+            </td>
+          </tr>
+        </table>
+        """
+    elif len(imgs) == 1:
+        img_section = f"""
+        <div style="margin: 14px 0;">
+          <a href="{url}" target="_blank">
+            <img src="{html_lib.escape(imgs[0])}" alt="Imagen del bien" style="width: 100%; max-height: 260px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; display: block;" />
+          </a>
+        </div>
+        """
+    else:
+        img_section = ""
+
+    jud = item.get("judicial") or {}
+    jud_rows: List[str] = []
+    if jud.get("juzgado"):
+        jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; width:34%; font-weight:600;'>Juzgado / Órgano:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['juzgado'])}</td></tr>")
+    if jud.get("departamento_judicial"):
+        jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Jurisdicción / Depto.:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['departamento_judicial'])}</td></tr>")
+    if jud.get("caratula"):
+        jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Carátula / Autos:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['caratula'])}</td></tr>")
+    if jud.get("expediente"):
+        jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Expediente:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['expediente'])}</td></tr>")
+    if jud.get("martillero"):
+        jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Martillero:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['martillero'])}</td></tr>")
+    if jud.get("localidad") or jud.get("domicilio") or jud.get("partido"):
+        ubic = " - ".join([x for x in [jud.get("domicilio"), jud.get("localidad"), jud.get("partido")] if x])
+        jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Ubicación del bien:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(ubic)}</td></tr>")
+
+    da = item.get("dates_amounts") or {}
+    da_rows: List[str] = []
+    if da.get("valor_base"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; width:34%; font-weight:600;'>Valor Base:</td><td style='padding:4px 8px; color:#15803d; font-weight:700; font-size:15px;'>{html_lib.escape(da['valor_base'])}</td></tr>")
+    if da.get("primer_tramo"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Tramo inicial / actual:</td><td style='padding:4px 8px; color:#0f172a; font-weight:600;'>{html_lib.escape(da['primer_tramo'])}</td></tr>")
+    if da.get("deposito_garantia"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Depósito en garantía:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['deposito_garantia'])}</td></tr>")
+    if da.get("sena"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Seña:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['sena'])}</td></tr>")
+    if da.get("comision"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Comisión martillero:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['comision'])}</td></tr>")
+    if da.get("condiciones"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Condiciones:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['condiciones'])}</td></tr>")
+    if da.get("inicio_inscripcion"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Inicio inscripción:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['inicio_inscripcion'])}</td></tr>")
+    if da.get("inicio_subasta"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Inicio de subasta:</td><td style='padding:4px 8px; color:#1d4ed8; font-weight:600;'>{html_lib.escape(da['inicio_subasta'])}</td></tr>")
+    if da.get("cierre_subasta"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Cierre de subasta:</td><td style='padding:4px 8px; color:#b91c1c; font-weight:600;'>{html_lib.escape(da['cierre_subasta'])}</td></tr>")
+    if da.get("exhibicion"):
+        da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Exhibición:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['exhibicion'])}</td></tr>")
+
+    long_desc = item.get("long_description") or ""
+    desc_snippet = ""
+    if long_desc and long_desc.lower() != (item.get("title") or "").lower():
+        trimmed = long_desc[:350] + ("..." if len(long_desc) > 350 else "")
+        desc_snippet = f"<p style='margin: 8px 0 12px 0; color: #334155; font-size: 13.5px; line-height: 1.5;'>{html_lib.escape(trimmed)}</p>"
+
+    edicto_url = html_lib.escape(jud.get("edicto_url") or url)
+    btn_color = "#6d28d9" if is_csjn else "#2563eb"
+
+    return f"""
+    <div style="background: #ffffff; border: {card_border}; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+      <div style="margin-bottom: 8px; line-height: 1.9;">
+        {source_badge}
+        <span style="display: inline-block; background: #334155; color: #ffffff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; text-transform: uppercase;">{category}</span>
+        <span style="display: inline-block; background: #e2e8f0; color: #1e293b; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 6px;">{code}</span>
+        <span style="display: inline-block; background: #dcfce7; color: #166534; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; margin-left: 6px;">{status}</span>
+        {prio_badge}
+      </div>
+
+      <h3 style="margin: 8px 0 6px 0; font-size: 18px; color: #0f172a; line-height: 1.35;">
+        <a href="{url}" target="_blank" style="color: #0f172a; text-decoration: none;">{idx}. {title}</a>
+      </h3>
+      {desc_snippet}
+      {img_section}
+
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-top: 12px;">
+        <div style="font-size: 13px; font-weight: 700; color: #1e3a8a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">
+          ⚖️ Resumen de la Parte Judicial
+        </div>
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 13.5px; line-height: 1.45;">
+          {''.join(jud_rows)}
+        </table>
+      </div>
+
+      <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px; margin-top: 12px;">
+        <div style="font-size: 13px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; border-bottom: 1px solid #bbf7d0; padding-bottom: 4px;">
+          📅 Resumen de Fechas y Montos
+        </div>
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 13.5px; line-height: 1.45;">
+          {''.join(da_rows)}
+        </table>
+      </div>
+
+      <div style="margin-top: 16px; text-align: right;">
+        <a href="{edicto_url}" target="_blank" style="display: inline-block; background: #f1f5f9; color: #334155; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; margin-right: 8px; border: 1px solid #cbd5e1;">Ver Edicto</a>
+        <a href="{url}" target="_blank" style="display: inline-block; background: {btn_color}; color: #ffffff; text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 600;">Ver Subasta Completa →</a>
+      </div>
+    </div>
+    """
 
 
 def build_email_html(
     new_auctions: List[Dict[str, Any]],
     check_time: str,
     is_test_banner: bool = False,
+    csjn_auctions: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
-    """Construye el correo HTML enriquecido con las tarjetas de cada artículo nuevo."""
+    """Construye el correo HTML dividido en dos secciones: SCBA (PBA) y CSJN (Federales CABA/PBA)."""
+    scba_list = new_auctions or []
+    csjn_list = csjn_auctions or []
+    total_new = len(scba_list) + len(csjn_list)
+
     test_banner_html = ""
     if is_test_banner:
         test_banner_html = """
     <div style="background: #fffbeb; border: 2px solid #f59e0b; border-radius: 10px; padding: 14px 18px; margin-bottom: 20px; color: #78350f; font-size: 14px; line-height: 1.55;">
-      <strong>ℹ️ Correo de prueba:</strong> Este es un primer envío de prueba del monitor automático de <strong>Subastas SCBA</strong> para verificar el formato y la entrega.<br>
-      A partir de <strong>mañana a las 08:00 AM</strong> vas a recibir automáticamente cada mañana todos los artículos nuevos que se publiquen, mostrando <strong>primero</strong> los ubicados en o cerca de <strong>Chivilcoy, Chacabuco, Las Flores y Bolívar</strong>.
+      <strong>ℹ️ Correo de prueba:</strong> Este es un envío de prueba del monitor automático unificado (<strong>SCBA + CSJN Federales CABA/PBA</strong>).
     </div>
         """
 
-    if not new_auctions:
+    if total_new == 0:
         return f"""<!DOCTYPE html>
 <html lang="es">
 <head><meta charset="utf-8"></head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f6f9; margin: 0; padding: 24px;">
   <div style="max-width: 640px; margin: 0 auto; background: #ffffff; border-radius: 12px; padding: 28px; border: 1px solid #e2e8f0;">
     {test_banner_html}
-    <h2 style="margin-top: 0; color: #1e293b;">Subastas SCBA — Sin novedades hoy</h2>
+    <h2 style="margin-top: 0; color: #1e293b;">Subastas SCBA + CSJN — Sin novedades hoy</h2>
     <p style="color: #475569; font-size: 15px; line-height: 1.6;">
-      El monitor diario revisó <a href="{BASE_URL}" style="color: #2563eb; text-decoration: none; font-weight: 600;">subastas.scba.gov.ar</a> el <strong>{html_lib.escape(check_time)}</strong> y no se detectaron artículos publicados nuevos respecto al último chequeo.
+      El monitor diario revisó <a href="{BASE_URL}" style="color: #2563eb; text-decoration: none; font-weight: 600;">subastas.scba.gov.ar</a> y <a href="{CSJN_PORTAL_URL}" style="color: #6d28d9; text-decoration: none; font-weight: 600;">subastaselectronicasjudiciales.csjn.gov.ar</a> (CABA y PBA) el <strong>{html_lib.escape(check_time)}</strong> y no se detectaron artículos publicados nuevos respecto al último chequeo.
     </p>
     <p style="margin-top: 20px;">
-      <a href="{BASE_URL}" style="display: inline-block; background-color: #1e3a8a; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-size: 14px; font-weight: 600;">Ir al portal de Subastas SCBA</a>
+      <a href="{DASHBOARD_PUBLIC_URL}" style="display: inline-block; background-color: #1e3a8a; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-size: 14px; font-weight: 600; margin-right: 8px;">Abrir Monitor Web →</a>
     </p>
   </div>
 </body>
 </html>"""
 
-    cards_html: List[str] = []
-    priority_count = sum(1 for a in new_auctions if a.get("priority_level", 3) <= 2)
-
-    for idx, item in enumerate(new_auctions, start=1):
-        title = html_lib.escape(item.get("title") or item.get("short_title") or f"Subasta #{item['id']}")
-        category = html_lib.escape(item.get("category") or "Subasta")
-        code = html_lib.escape(item.get("code") or f"ID {item['id']}")
-        status = html_lib.escape(item.get("status") or "Publicada")
-        url = html_lib.escape(item.get("url") or BASE_URL)
-        prio_level = item.get("priority_level", 3)
-        prio_city = html_lib.escape(item.get("priority_city") or "")
-
-        if prio_level == 1:
-            card_border = "2px solid #f59e0b"
-            prio_badge = f'<span style="display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 6px;">⭐ ZONA PRIORITARIA ({prio_city})</span>'
-        elif prio_level == 2:
-            card_border = "2px solid #0ea5e9"
-            prio_badge = f'<span style="display: inline-block; background: #e0f2fe; color: #075985; border: 1px solid #38bdf8; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 6px;">📍 ZONA CERCANA ({prio_city})</span>'
-        else:
-            card_border = "1px solid #cbd5e1"
-            prio_badge = ""
-
-        # Imágenes (hasta 2 lado a lado)
-        imgs = item.get("images") or []
-        if len(imgs) >= 2:
-            img_section = f"""
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 14px 0;">
-              <tr>
-                <td width="49%" valign="top" style="padding-right: 1%;">
-                  <a href="{url}" target="_blank">
-                    <img src="{html_lib.escape(imgs[0])}" alt="Imagen 1" style="width: 100%; height: 210px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; display: block;" />
-                  </a>
-                </td>
-                <td width="49%" valign="top" style="padding-left: 1%;">
-                  <a href="{url}" target="_blank">
-                    <img src="{html_lib.escape(imgs[1])}" alt="Imagen 2" style="width: 100%; height: 210px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; display: block;" />
-                  </a>
-                </td>
-              </tr>
-            </table>
-            """
-        elif len(imgs) == 1:
-            img_section = f"""
-            <div style="margin: 14px 0;">
-              <a href="{url}" target="_blank">
-                <img src="{html_lib.escape(imgs[0])}" alt="Imagen del bien" style="width: 100%; max-height: 260px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1; display: block;" />
-              </a>
-            </div>
-            """
-        else:
-            img_section = ""
-
-        # Datos Judiciales
-        jud = item.get("judicial") or {}
-        jud_rows: List[str] = []
-        if jud.get("juzgado"):
-            jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; width:34%; font-weight:600;'>Juzgado / Órgano:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['juzgado'])}</td></tr>")
-        if jud.get("departamento_judicial"):
-            jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Depto. Judicial:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['departamento_judicial'])}</td></tr>")
-        if jud.get("caratula"):
-            jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Carátula / Autos:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['caratula'])}</td></tr>")
-        if jud.get("expediente"):
-            jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Expediente:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['expediente'])}</td></tr>")
-        if jud.get("martillero"):
-            jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Martillero:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(jud['martillero'])}</td></tr>")
-        if jud.get("localidad") or jud.get("domicilio"):
-            ubic = " - ".join([x for x in [jud.get("domicilio"), jud.get("localidad")] if x])
-            jud_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Ubicación del bien:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(ubic)}</td></tr>")
-
-        # Fechas y Montos
-        da = item.get("dates_amounts") or {}
-        da_rows: List[str] = []
-        if da.get("valor_base"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; width:34%; font-weight:600;'>Valor Base:</td><td style='padding:4px 8px; color:#15803d; font-weight:700; font-size:15px;'>{html_lib.escape(da['valor_base'])}</td></tr>")
-        if da.get("primer_tramo"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Tramo inicial / actual:</td><td style='padding:4px 8px; color:#0f172a; font-weight:600;'>{html_lib.escape(da['primer_tramo'])}</td></tr>")
-        if da.get("deposito_garantia"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Depósito en garantía:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['deposito_garantia'])}</td></tr>")
-        if da.get("sena"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Seña:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['sena'])}</td></tr>")
-        if da.get("comision"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Comisión martillero:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['comision'])}</td></tr>")
-        if da.get("condiciones"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Condiciones:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['condiciones'])}</td></tr>")
-        if da.get("inicio_inscripcion"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Inicio inscripción:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['inicio_inscripcion'])}</td></tr>")
-        if da.get("inicio_subasta"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Inicio de subasta:</td><td style='padding:4px 8px; color:#1d4ed8; font-weight:600;'>{html_lib.escape(da['inicio_subasta'])}</td></tr>")
-        if da.get("cierre_subasta"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Cierre de subasta:</td><td style='padding:4px 8px; color:#b91c1c; font-weight:600;'>{html_lib.escape(da['cierre_subasta'])}</td></tr>")
-        if da.get("exhibicion"):
-            da_rows.append(f"<tr><td style='padding:4px 8px; color:#64748b; font-weight:600;'>Exhibición:</td><td style='padding:4px 8px; color:#0f172a;'>{html_lib.escape(da['exhibicion'])}</td></tr>")
-
-        long_desc = item.get("long_description") or ""
-        desc_snippet = ""
-        if long_desc and long_desc.lower() != (item.get("title") or "").lower():
-            trimmed = long_desc[:350] + ("..." if len(long_desc) > 350 else "")
-            desc_snippet = f"<p style='margin: 8px 0 12px 0; color: #334155; font-size: 13.5px; line-height: 1.5;'>{html_lib.escape(trimmed)}</p>"
-
-        edicto_url = html_lib.escape(jud.get("edicto_url") or url)
-
-        card_html = f"""
-        <div style="background: #ffffff; border: {card_border}; border-radius: 12px; padding: 20px; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-          <div style="margin-bottom: 8px; line-height: 1.9;">
-            <span style="display: inline-block; background: #1e3a8a; color: #ffffff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; text-transform: uppercase;">{category}</span>
-            <span style="display: inline-block; background: #e2e8f0; color: #1e293b; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-left: 6px;">{code}</span>
-            <span style="display: inline-block; background: #dcfce7; color: #166534; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; margin-left: 6px;">{status}</span>
-            {prio_badge}
-          </div>
-
-          <h3 style="margin: 8px 0 6px 0; font-size: 18px; color: #0f172a; line-height: 1.35;">
-            <a href="{url}" target="_blank" style="color: #0f172a; text-decoration: none;">{idx}. {title}</a>
-          </h3>
-          {desc_snippet}
-          {img_section}
-
-          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-top: 12px;">
-            <div style="font-size: 13px; font-weight: 700; color: #1e3a8a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">
-              ⚖️ Resumen de la Parte Judicial
-            </div>
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 13.5px; line-height: 1.45;">
-              {''.join(jud_rows)}
-            </table>
-          </div>
-
-          <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px; margin-top: 12px;">
-            <div style="font-size: 13px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; border-bottom: 1px solid #bbf7d0; padding-bottom: 4px;">
-              📅 Resumen de Fechas y Montos
-            </div>
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 13.5px; line-height: 1.45;">
-              {''.join(da_rows)}
-            </table>
-          </div>
-
-          <div style="margin-top: 16px; text-align: right;">
-            <a href="{edicto_url}" target="_blank" style="display: inline-block; background: #f1f5f9; color: #334155; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 600; margin-right: 8px; border: 1px solid #cbd5e1;">Ver Edicto</a>
-            <a href="{url}" target="_blank" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 600;">Ver Subasta Completa →</a>
-          </div>
+    # Sección 1: SCBA
+    if scba_list:
+        scba_cards = "".join(_render_email_card(i, a, is_csjn=False) for i, a in enumerate(scba_list, start=1))
+    else:
+        scba_cards = """
+        <div style="background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 16px; margin-bottom: 22px; color: #64748b; font-size: 14px;">
+          Sin novedades nuevas hoy en SCBA (Provincia de Buenos Aires).
         </div>
         """
-        cards_html.append(card_html)
 
+    scba_section = f"""
+    <div style="margin: 18px 0 12px 0; padding: 10px 16px; background: #dbeafe; border-left: 5px solid #1e3a8a; border-radius: 8px;">
+      <h3 style="margin: 0; font-size: 17px; color: #1e3a8a;">🏛️ Subastas SCBA — Provincia de Buenos Aires ({len(scba_list)} nueva/s)</h3>
+    </div>
+    {scba_cards}
+    """
+
+    # Sección 2: CSJN Federales (CABA y PBA)
+    if csjn_list:
+        csjn_cards = "".join(_render_email_card(i, a, is_csjn=True) for i, a in enumerate(csjn_list, start=1))
+    else:
+        csjn_cards = """
+        <div style="background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 16px; margin-bottom: 22px; color: #64748b; font-size: 14px;">
+          Sin novedades nuevas hoy en CSJN Federales (CABA y PBA).
+        </div>
+        """
+
+    csjn_section = f"""
+    <div style="margin: 26px 0 12px 0; padding: 10px 16px; background: #ede9fe; border-left: 5px solid #6d28d9; border-radius: 8px;">
+      <h3 style="margin: 0; font-size: 17px; color: #5b21b6;">⚖️ Subastas CSJN — Federales CABA y PBA ({len(csjn_list)} nueva/s)</h3>
+    </div>
+    {csjn_cards}
+    """
+
+    priority_count = sum(1 for a in (scba_list + csjn_list) if a.get("priority_level", 3) <= 2)
     prio_summary = ""
     if priority_count > 0:
-        prio_summary = f"<p style='margin: 6px 0 0 0; font-size: 13.5px; color: #fde68a; font-weight: 600;'>⭐ {priority_count} artículo(s) destacado(s) primero en zona Chivilcoy / Chacabuco / Las Flores / Bolívar y alrededores.</p>"
+        prio_summary = f"<p style='margin: 6px 0 0 0; font-size: 13.5px; color: #fde68a; font-weight: 600;'>⭐ {priority_count} artículo(s) destacado(s) primero en zonas prioritarias (Chivilcoy / Chacabuco / Las Flores / Bolívar y CABA/GBA en federales).</p>"
 
     return f"""<!DOCTYPE html>
 <html lang="es">
@@ -843,18 +932,19 @@ def build_email_html(
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 20px;">
   <div style="max-width: 720px; margin: 0 auto;">
     <div style="background: #1e3a8a; color: #ffffff; border-radius: 12px; padding: 22px 24px; margin-bottom: 20px;">
-      <h2 style="margin: 0 0 6px 0; font-size: 22px;">🔔 Subastas SCBA — {len(new_auctions)} artículo(s) nuevo(s)</h2>
+      <h2 style="margin: 0 0 6px 0; font-size: 22px;">🔔 Monitor de Subastas — {total_new} novedad(es) ({len(scba_list)} SCBA · {len(csjn_list)} Federales)</h2>
       <p style="margin: 0; font-size: 14px; color: #dbeafe;">
-        Reporte diario generado el {html_lib.escape(check_time)} desde <a href="{BASE_URL}" style="color: #ffffff; text-decoration: underline;">subastas.scba.gov.ar</a>
+        Reporte diario generado el {html_lib.escape(check_time)} · <a href="{DASHBOARD_PUBLIC_URL}" style="color: #fde68a; text-decoration: underline; font-weight: 700;">Ver Monitor Web de Análisis →</a>
       </p>
       {prio_summary}
     </div>
 
     {test_banner_html}
-    {''.join(cards_html)}
+    {scba_section}
+    {csjn_section}
 
     <div style="text-align: center; color: #64748b; font-size: 12px; padding: 12px;">
-      Monitor automático • Prioridad: Chivilcoy, Chacabuco, Las Flores, Bolívar y alrededores • SCBA
+      Monitor automático SCBA + CSJN (CABA y PBA) • <a href="{DASHBOARD_PUBLIC_URL}" style="color: #2563eb;">Monitor Web</a>
     </div>
   </div>
 </body>
@@ -989,12 +1079,16 @@ def main() -> int:
             return 0
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         pending = meta.get("pending_auctions") or []
+        pending_csjn = meta.get("pending_csjn_auctions") or []
         db = AuctionDatabase(DB_PATH)
         try:
             if pending:
                 db.mark_seen(pending, notified=True)
-                logger.info("Se marcaron %d subastas como vistas en %s.", len(pending), DB_PATH)
-            else:
+                logger.info("Se marcaron %d subastas SCBA como vistas en %s.", len(pending), DB_PATH)
+            if pending_csjn:
+                db.mark_csjn_seen(pending_csjn, notified=True)
+                logger.info("Se marcaron %d subastas CSJN como vistas en %s.", len(pending_csjn), DB_PATH)
+            if not pending and not pending_csjn:
                 logger.info("No había subastas nuevas pendientes de marcar.")
         finally:
             db.close()
@@ -1007,29 +1101,53 @@ def main() -> int:
     send_empty = config.get("SEND_EMPTY_REPORT", "true").lower() in ("true", "1", "yes", "si", "sí")
 
     logger.info("Consultando %s ...", BASE_URL)
+    cards: List[Dict[str, Any]] = []
     try:
         homepage_html = http_get(BASE_URL + "/")
+        cards = parse_homepage_cards(homepage_html)
+        logger.info("SCBA: se encontraron %d subastas activas (Publicadas / En curso).", len(cards))
     except Exception as exc:
         logger.error("Error al conectar con %s: %s", BASE_URL, exc)
-        return 1
 
-    cards = parse_homepage_cards(homepage_html)
-    logger.info("Se encontraron %d subastas activas (Publicadas / En curso).", len(cards))
+    # Consultar también CSJN (Subastas Federales - solo PBA y CABA)
+    csjn_active_cards: List[Dict[str, Any]] = []
+    try:
+        from csjn_scraper import (
+            evaluate_csjn_priority,
+            fetch_csjn_details_batch,
+            fetch_csjn_homepage_cards,
+            is_pba_or_caba,
+        )
+
+        all_csjn_hp = fetch_csjn_homepage_cards()
+        csjn_active_cards = [c for c in all_csjn_hp if c.get("status") in (2, 3)]
+        logger.info("CSJN: se encontraron %d subastas activas en portada (Publicadas / En curso).", len(csjn_active_cards))
+    except Exception as exc:
+        logger.warning("No se pudo consultar CSJN (%s): %s", CSJN_PORTAL_URL, exc)
+        evaluate_csjn_priority = None
+        fetch_csjn_details_batch = None
+        is_pba_or_caba = None
 
     db = AuctionDatabase(DB_PATH)
     try:
         if args.seed_only:
-            db.mark_seen(cards, notified=False)
-            logger.info("Base inicializada con %d subastas existentes (--seed-only).", len(cards))
+            if cards:
+                db.mark_seen(cards, notified=False)
+            if csjn_active_cards:
+                db.mark_csjn_seen(csjn_active_cards, notified=False)
+            logger.info(
+                "Base inicializada con %d subastas SCBA y %d CSJN (--seed-only).",
+                len(cards),
+                len(csjn_active_cards),
+            )
             return 0
 
+        # 1) Procesar novedades SCBA
         is_first_run = db.is_empty()
         seen_ids = db.get_seen_ids()
         unseen_cards = [c for c in cards if c["id"] not in seen_ids]
 
         if is_first_run and unseen_cards:
-            # En la primera ejecución, pre-ordenar priorizando zona Chivilcoy/Chacabuco/Las Flores/Bolívar
-            # (incluyendo prefijos departamentales ME=Mercedes, JU=Junín, AZ=Azul)
             def _homepage_hint(card: Dict[str, Any]) -> Tuple[int, int]:
                 lvl, _, _ = evaluate_zone_priority(card)
                 if lvl < 3:
@@ -1040,20 +1158,14 @@ def main() -> int:
                 return (3, -card["id"])
 
             unseen_sorted_first = sorted(unseen_cards, key=_homepage_hint)
-            logger.info(
-                "Primera ejecución detectada (%d subastas activas). Se detallarán las %d más relevantes/recientes en el reporte inicial y se registrarán las demás en la base local.",
-                len(unseen_cards),
-                min(args.limit_first_run, len(unseen_cards)),
-            )
             cards_to_detail = unseen_sorted_first[: args.limit_first_run]
         else:
-            # En las ejecuciones diarias normales se procesan TODOS los artículos nuevos del día
             cards_to_detail = unseen_cards
 
         detailed_auctions: List[Dict[str, Any]] = []
         for idx, card in enumerate(cards_to_detail, start=1):
             logger.info(
-                "[%d/%d] Extrayendo ficha completa de subasta #%d (%s)...",
+                "[SCBA %d/%d] Extrayendo ficha completa de subasta #%d (%s)...",
                 idx,
                 len(cards_to_detail),
                 card["id"],
@@ -1066,24 +1178,55 @@ def main() -> int:
             detailed["priority_city"] = prio_city
             detailed_auctions.append(detailed)
 
-        # Ordenar resultado final: primero Zona Prioritaria (1), luego Zona Cercana (2), luego Resto (3)
         detailed_auctions.sort(key=lambda a: (a.get("priority_level", 3), -a["id"]))
+
+        # 2) Procesar novedades CSJN (Federales, filtradas a PBA y CABA)
+        is_csjn_first = db.is_csjn_empty()
+        seen_csjn_ids = db.get_seen_csjn_ids()
+        unseen_csjn_cards = [c for c in csjn_active_cards if c["id"] not in seen_csjn_ids]
+        detailed_csjn: List[Dict[str, Any]] = []
+
+        if unseen_csjn_cards and fetch_csjn_details_batch and is_pba_or_caba and evaluate_csjn_priority:
+            pairs = [(c["id"], c["status"], c) for c in unseen_csjn_cards]
+            fetched_csjn = fetch_csjn_details_batch(pairs, max_workers=4)
+            pba_caba_csjn = [d for d in fetched_csjn if is_pba_or_caba(d)]
+            for d in pba_caba_csjn:
+                pl, plab, pcity = evaluate_csjn_priority(d)
+                d["priority_level"] = pl
+                d["priority_label"] = plab
+                d["priority_city"] = pcity
+            pba_caba_csjn.sort(key=lambda a: (a.get("priority_level", 3), -a["id"]))
+            if is_csjn_first:
+                logger.info(
+                    "Primera ejecución CSJN (%d activas en CABA/PBA). Se detallarán las %d más relevantes y se marcarán todas las actuales.",
+                    len(pba_caba_csjn),
+                    min(args.limit_first_run, len(pba_caba_csjn)),
+                )
+                detailed_csjn = pba_caba_csjn[: args.limit_first_run]
+            else:
+                detailed_csjn = pba_caba_csjn
 
         now_str = datetime.now().strftime("%d/%m/%Y %H:%M")
         html_report = build_email_html(
             detailed_auctions,
             now_str,
             is_test_banner=args.test_banner,
+            csjn_auctions=detailed_csjn,
         )
 
-        if detailed_auctions:
-            prefix = "PRUEBA - " if args.test_banner else ""
-            prio_cnt = sum(1 for a in detailed_auctions if a.get("priority_level", 3) <= 2)
+        total_new = len(detailed_auctions) + len(detailed_csjn)
+        prefix = "PRUEBA - " if args.test_banner else ""
+        if total_new > 0:
+            parts = []
+            if detailed_auctions:
+                parts.append(f"{len(detailed_auctions)} SCBA")
+            if detailed_csjn:
+                parts.append(f"{len(detailed_csjn)} CSJN Federales")
+            prio_cnt = sum(1 for a in (detailed_auctions + detailed_csjn) if a.get("priority_level", 3) <= 2)
             prio_tag = f" ({prio_cnt} en zona prioritaria)" if prio_cnt > 0 else ""
-            subject = f"{prefix}Subastas SCBA: {len(detailed_auctions)} articulo(s) nuevo(s){prio_tag} ({datetime.now().strftime('%d/%m/%Y')})"
+            subject = f"{prefix}Subastas SCBA + CSJN: {' y '.join(parts)}{prio_tag} ({datetime.now().strftime('%d/%m/%Y')})"
         else:
-            prefix = "PRUEBA - " if args.test_banner else ""
-            subject = f"{prefix}Subastas SCBA: Sin novedades hoy ({datetime.now().strftime('%d/%m/%Y')})"
+            subject = f"{prefix}Subastas SCBA + CSJN: Sin novedades hoy ({datetime.now().strftime('%d/%m/%Y')})"
 
         if args.prepare_report:
             report_html_path.write_text(html_report, encoding="utf-8")
@@ -1091,9 +1234,11 @@ def main() -> int:
                 "generated_at": now_str,
                 "recipient": recipient,
                 "subject": subject,
-                "new_count": len(detailed_auctions),
-                "total_active": len(cards),
-                "should_send": bool(detailed_auctions) or send_empty,
+                "new_count": total_new,
+                "new_scba": len(detailed_auctions),
+                "new_csjn": len(detailed_csjn),
+                "total_active": len(cards) + len(csjn_active_cards),
+                "should_send": (total_new > 0) or send_empty,
                 "html_path": str(report_html_path),
                 "pending_auctions": [
                     {
@@ -1105,15 +1250,25 @@ def main() -> int:
                     }
                     for c in unseen_cards
                 ],
+                "pending_csjn_auctions": [
+                    {
+                        "id": c["id"],
+                        "code": c.get("code", ""),
+                        "category": c.get("category", ""),
+                        "title": c.get("short_title", ""),
+                        "url": c.get("url", ""),
+                    }
+                    for c in unseen_csjn_cards
+                ],
             }
             meta_path.write_text(json.dumps(meta_payload, ensure_ascii=False, indent=2), encoding="utf-8")
-            logger.info("Reporte preparado en %s (%d artículos detallados).", report_html_path, len(detailed_auctions))
+            logger.info("Reporte preparado en %s (%d SCBA, %d CSJN).", report_html_path, len(detailed_auctions), len(detailed_csjn))
             print(
                 json.dumps(
                     {
                         "recipient": recipient,
                         "subject": subject,
-                        "new_count": len(detailed_auctions),
+                        "new_count": total_new,
                         "should_send": meta_payload["should_send"],
                         "html_path": str(report_html_path),
                     },
@@ -1127,7 +1282,7 @@ def main() -> int:
             preview_path.write_text(html_report, encoding="utf-8")
             logger.info("Vista previa HTML guardada en: %s", preview_path)
 
-        if not detailed_auctions and not send_empty:
+        if total_new == 0 and not send_empty:
             logger.info("Sin artículos nuevos hoy y SEND_EMPTY_REPORT=false. No se envía correo.")
             if not args.skip_dashboard:
                 _update_dashboard_safely()
@@ -1145,7 +1300,10 @@ def main() -> int:
             logger.info("Correo enviado con éxito (Brevo).")
             if unseen_cards:
                 db.mark_seen(unseen_cards, notified=True)
-                logger.info("Se registraron %d subastas en la base de datos local.", len(unseen_cards))
+                logger.info("Se registraron %d subastas SCBA en la base local.", len(unseen_cards))
+            if unseen_csjn_cards:
+                db.mark_csjn_seen(unseen_csjn_cards, notified=True)
+                logger.info("Se registraron %d subastas CSJN en la base local.", len(unseen_csjn_cards))
             if not args.skip_dashboard:
                 _update_dashboard_safely()
             return 0
@@ -1162,10 +1320,12 @@ def main() -> int:
         send_gmail(subject, html_report, gmail_user, gmail_pass, recipient)
         logger.info("Correo enviado con éxito.")
 
-        # Registrar todas las subastas actuales como vistas una vez enviado el correo
         if unseen_cards:
             db.mark_seen(unseen_cards, notified=True)
-            logger.info("Se registraron %d subastas en la base de datos local.", len(unseen_cards))
+            logger.info("Se registraron %d subastas SCBA en la base local.", len(unseen_cards))
+        if unseen_csjn_cards:
+            db.mark_csjn_seen(unseen_csjn_cards, notified=True)
+            logger.info("Se registraron %d subastas CSJN en la base local.", len(unseen_csjn_cards))
 
         if not args.skip_dashboard:
             _update_dashboard_safely()

@@ -380,20 +380,31 @@ def classify_auction(item: Dict[str, Any]) -> Dict[str, Any]:
         else:
             subrubro = "Electrónica, Mobiliario y Varios"
 
-    # 3. Departamento Judicial y Zona Prioritaria
-    depto_code, depto_name = extract_dept_from_code(item.get("code", ""))
-    if jud.get("departamento_judicial"):
-        depto_display = jud["departamento_judicial"].title()
-    else:
-        depto_display = depto_name
+    # 3. Departamento Judicial y Zona Prioritaria (según fuente SCBA o CSJN)
+    source = item.get("source") or "SCBA"
+    item["source"] = source
+    item["uid"] = f"{source}-{item['id']}"
 
-    # Construir dict temporal con departamento_judicial para evaluar prioridad geográfica
-    zone_probe = dict(item)
-    probe_jud = dict(jud)
-    if not probe_jud.get("departamento_judicial") and depto_name != "Sin especificar":
-        probe_jud["departamento_judicial"] = depto_name
-    zone_probe["judicial"] = probe_jud
-    prio_level, prio_label, prio_city = evaluate_zone_priority(zone_probe)
+    if source == "CSJN":
+        from csjn_scraper import evaluate_csjn_priority, extract_csjn_court_prefix
+
+        depto_code = extract_csjn_court_prefix(item.get("code", ""))
+        depto_display = jud.get("departamento_judicial") or (f"Federal ({depto_code})" if depto_code else "Federal (CSJN)")
+        prio_level, prio_label, prio_city = evaluate_csjn_priority(item)
+    else:
+        depto_code, depto_name = extract_dept_from_code(item.get("code", ""))
+        if jud.get("departamento_judicial"):
+            depto_display = jud["departamento_judicial"].title()
+        else:
+            depto_display = depto_name
+
+        # Construir dict temporal con departamento_judicial para evaluar prioridad geográfica
+        zone_probe = dict(item)
+        probe_jud = dict(jud)
+        if not probe_jud.get("departamento_judicial") and depto_name != "Sin especificar":
+            probe_jud["departamento_judicial"] = depto_name
+        zone_probe["judicial"] = probe_jud
+        prio_level, prio_label, prio_city = evaluate_zone_priority(zone_probe)
 
     # 4. Moneda y evolución de pujas
     currency_sym = (item.get("lot_currency_symbol") or "").upper()
@@ -644,31 +655,35 @@ def compute_stats(items: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def generate_dashboard_data(enrich_active: bool = True) -> Dict[str, Any]:
-    """Ejecuta la recolección completa y escribe data/subastas_data.json y data/subastas_data.js."""
+def generate_dashboard_data(enrich_active: bool = True, max_new_csjn_finalized: int = 160) -> Dict[str, Any]:
+    """Ejecuta la recolección completa (SCBA + CSJN CABA/PBA) y escribe data/subastas_data.json y .js."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Cargar histórico existente para no perder subastas que salgan de QuickSearch
-    existing_by_id: Dict[int, Dict[str, Any]] = {}
+    # 1. Cargar histórico existente por uid ("SCBA-<id>" o "CSJN-<id>")
+    existing_by_uid: Dict[str, Dict[str, Any]] = {}
     if DATA_JSON_PATH.exists():
         try:
             prev = json.loads(DATA_JSON_PATH.read_text(encoding="utf-8"))
             for row in prev.get("items", []):
                 if isinstance(row, dict) and "id" in row:
-                    existing_by_id[int(row["id"])] = row
-            logger.info("Histórico previo cargado: %d subastas.", len(existing_by_id))
+                    src = row.get("source") or "SCBA"
+                    uid = row.get("uid") or f"{src}-{int(row['id'])}"
+                    row["source"] = src
+                    row["uid"] = uid
+                    existing_by_uid[uid] = row
+            logger.info("Histórico previo cargado: %d subastas.", len(existing_by_uid))
         except Exception as exc:
             logger.warning("No se pudo leer histórico previo (%s), iniciando desde cero.", exc)
 
-    # 2. Consultar portada y QuickSearch masivo
+    # 2. Consultar SCBA (portada + QuickSearch masivo)
     qs_by_id: Dict[int, Dict[str, Any]] = {}
     homepage_cards: List[Dict[str, Any]] = []
     try:
         homepage_html = http_get(BASE_URL + "/")
         homepage_cards = parse_all_homepage_cards(homepage_html)
-        logger.info("Portada obtenida: %d tarjetas visibles.", len(homepage_cards))
+        logger.info("SCBA portada obtenida: %d tarjetas visibles.", len(homepage_cards))
     except Exception as exc:
-        logger.warning("No se pudo consultar la portada: %s", exc)
+        logger.warning("No se pudo consultar la portada SCBA: %s", exc)
 
     for idx, term in enumerate(QUICKSEARCH_TERMS, start=1):
         try:
@@ -677,13 +692,12 @@ def generate_dashboard_data(enrich_active: bool = True) -> Dict[str, Any]:
                 aid = int(item["Id"])
                 qs_by_id[aid] = item
         except Exception as exc:
-            logger.warning("QuickSearch fallo para '%s': %s", term, exc)
+            logger.warning("SCBA QuickSearch fallo para '%s': %s", term, exc)
         if idx % 15 == 0:
             time.sleep(0.2)
 
-    logger.info("QuickSearch masivo completado: %d subastas únicas obtenidas.", len(qs_by_id))
+    logger.info("SCBA QuickSearch masivo completado: %d subastas únicas obtenidas.", len(qs_by_id))
 
-    # 3. Asegurar que todas las tarjetas de portada (Published/InProgress/Finalized) tengan datos de QuickSearch
     missing_codes = {
         c["raw_code"]
         for c in homepage_cards
@@ -694,22 +708,26 @@ def generate_dashboard_data(enrich_active: bool = True) -> Dict[str, Any]:
             for item in quick_search(raw_code):
                 qs_by_id[int(item["Id"])] = item
         except Exception as exc:
-            logger.warning("QuickSearch por código '%s' falló: %s", raw_code, exc)
+            logger.warning("SCBA QuickSearch por código '%s' falló: %s", raw_code, exc)
 
-    # 4. Combinar histórico + nuevos resultados
-    merged: Dict[int, Dict[str, Any]] = {}
-    for aid, prev_row in existing_by_id.items():
-        merged[aid] = dict(prev_row)
+    # 3. Combinar histórico + nuevos resultados SCBA
+    merged: Dict[str, Dict[str, Any]] = {uid: dict(row) for uid, row in existing_by_uid.items()}
 
     for aid, qs_item in qs_by_id.items():
-        merged[aid] = qs_to_record(qs_item, existing=merged.get(aid))
+        uid = f"SCBA-{aid}"
+        rec = qs_to_record(qs_item, existing=merged.get(uid))
+        rec["source"] = "SCBA"
+        rec["uid"] = uid
+        merged[uid] = rec
 
-    # Respaldo por si alguna tarjeta de portada no apareció ni por código
     for card in homepage_cards:
         aid = card["id"]
-        if aid not in merged:
-            merged[aid] = {
+        uid = f"SCBA-{aid}"
+        if uid not in merged:
+            merged[uid] = {
                 "id": aid,
+                "source": "SCBA",
+                "uid": uid,
                 "code": card.get("code", ""),
                 "raw_code": card.get("raw_code", ""),
                 "status": card["status"],
@@ -727,23 +745,73 @@ def generate_dashboard_data(enrich_active: bool = True) -> Dict[str, Any]:
                 "bids_count": 0,
             }
 
-    # 5. Enriquecer subastas activas (Publicadas y En curso) si no tienen detalle cacheado
+    # 4. Enriquecer subastas activas SCBA (Publicadas y En curso) si no tienen detalle cacheado
     if enrich_active:
         active_to_enrich = [
             row
             for row in merged.values()
-            if row.get("status") in (2, 3) and not row.get("detail_enriched")
+            if row.get("source") == "SCBA" and row.get("status") in (2, 3) and not row.get("detail_enriched")
         ]
-        logger.info("Enriqueciendo %d subastas activas nuevas sin cache...", len(active_to_enrich))
+        logger.info("SCBA: enriqueciendo %d subastas activas nuevas sin cache...", len(active_to_enrich))
         for idx, row in enumerate(active_to_enrich, start=1):
             try:
                 enrich_item_from_detail(row)
                 if idx % 10 == 0:
-                    logger.info("  Enriquecidas %d/%d...", idx, len(active_to_enrich))
+                    logger.info("  SCBA enriquecidas %d/%d...", idx, len(active_to_enrich))
             except Exception as exc:
-                logger.warning("No se pudo enriquecer #%d: %s", row["id"], exc)
+                logger.warning("No se pudo enriquecer SCBA #%d: %s", row["id"], exc)
 
-    # 6. Clasificar y calcular métricas sobre todo el dataset (excluimos canceladas del dashboard principal)
+    # 5. Consultar CSJN (Subastas Federales - solo PBA y CABA)
+    try:
+        from csjn_scraper import (
+            discover_csjn_all_ids,
+            fetch_csjn_details_batch,
+            is_pba_or_caba,
+        )
+
+        csjn_id_status, csjn_hints = discover_csjn_all_ids()
+        to_fetch_active: List[Tuple[int, int, Optional[Dict[str, Any]]]] = []
+        to_fetch_fin: List[Tuple[int, int, Optional[Dict[str, Any]]]] = []
+
+        for aid, st in sorted(csjn_id_status.items(), key=lambda kv: kv[0], reverse=True):
+            if st == 4:
+                continue
+            uid = f"CSJN-{aid}"
+            cached = merged.get(uid)
+            # Re-descargar siempre activas (para actualizar pujas en curso) o las que no estén cacheadas
+            if st in (2, 3):
+                to_fetch_active.append((aid, st, csjn_hints.get(aid)))
+            elif st == 5:
+                if not cached or cached.get("status") != 5 or not cached.get("detail_enriched"):
+                    to_fetch_fin.append((aid, st, csjn_hints.get(aid)))
+
+        to_fetch = to_fetch_active + to_fetch_fin[:max_new_csjn_finalized]
+        logger.info(
+            "CSJN: descargando %d fichas (%d activas, %d finalizadas nuevas)...",
+            len(to_fetch),
+            len(to_fetch_active),
+            min(len(to_fetch_fin), max_new_csjn_finalized),
+        )
+        csjn_fetched = fetch_csjn_details_batch(to_fetch, max_workers=4)
+        kept_csjn = 0
+        skipped_interior = 0
+        for det in csjn_fetched:
+            if is_pba_or_caba(det):
+                merged[det["uid"]] = det
+                kept_csjn += 1
+            else:
+                # Si antes estaba cacheada pero resultó ser del interior, la excluimos
+                merged.pop(det["uid"], None)
+                skipped_interior += 1
+        logger.info(
+            "CSJN procesadas: %d guardadas (CABA/PBA), %d descartadas (interior del país).",
+            kept_csjn,
+            skipped_interior,
+        )
+    except Exception as exc:
+        logger.warning("No se pudo actualizar CSJN en el dashboard: %s", exc)
+
+    # 6. Clasificar y calcular métricas sobre todo el dataset (excluimos canceladas)
     final_items: List[Dict[str, Any]] = []
     canceled_count = 0
     for row in merged.values():
@@ -765,6 +833,10 @@ def generate_dashboard_data(enrich_active: bool = True) -> Dict[str, Any]:
         "published": sum(1 for x in final_items if x.get("status") == 2),
         "finalized": sum(1 for x in final_items if x.get("status") == 5),
         "canceled_excluded": canceled_count,
+        "by_source": {
+            "SCBA": sum(1 for x in final_items if x.get("source") == "SCBA"),
+            "CSJN": sum(1 for x in final_items if x.get("source") == "CSJN"),
+        },
     }
 
     payload = {
@@ -779,8 +851,10 @@ def generate_dashboard_data(enrich_active: bool = True) -> Dict[str, Any]:
     DATA_JSON_PATH.write_text(json_str, encoding="utf-8")
     DATA_JS_PATH.write_text(f"window.SUBASTAS_DATA = {json_str};\n", encoding="utf-8")
     logger.info(
-        "Dataset generado: %d total (%d en curso, %d publicadas, %d finalizadas) -> %s",
+        "Dataset generado: %d total (SCBA=%d, CSJN=%d | %d en curso, %d publicadas, %d finalizadas) -> %s",
         counts["total"],
+        counts["by_source"]["SCBA"],
+        counts["by_source"]["CSJN"],
         counts["in_progress"],
         counts["published"],
         counts["finalized"],
