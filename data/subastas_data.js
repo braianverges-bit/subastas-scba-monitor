@@ -1,6 +1,6 @@
 window.SUBASTAS_DATA = {
-  "generated_at": "2026-12-27T08:34:04-03:00",
-  "generated_at_disp": "27/12/2026 08:34 hs",
+  "generated_at": "2026-12-28T08:44:12-03:00",
+  "generated_at_disp": "28/12/2026 08:44 hs",
   "counts": {
     "total": 847,
     "in_progress": 1,
